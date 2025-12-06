@@ -1,0 +1,64 @@
+export interface UserProfile {
+    uid: string;
+    email: string | null;
+    displayName: string | null;
+    photoURL: string | null;
+    subscription?: Subscription;
+    role?: 'user' | 'admin';
+}
+
+export interface Subscription {
+    plan: 'pro' | 'free';
+    status: 'active' | 'inactive' | 'expired';
+    expiry: number; // Timestamp
+}
+
+export interface Campaign {
+    id: string;
+    userId: string;
+    baseImageUrl: string;
+    canvasWidth: number;
+    canvasHeight: number;
+    elements: CampaignElement[];
+    allowDynamicInput: boolean;
+    createdAt: number;
+    name?: string;
+    description?: string;
+    tags?: string[];
+    visibility?: 'public' | 'private' | 'link';
+    views?: number; // Track how many times the public link was used
+    downloads?: number; // Track how many times images were downloaded
+}
+
+export type ElementType = 'text' | 'number' | 'image' | 'sticker';
+
+export interface CampaignElement {
+    id: string;
+    fieldName?: string;
+    type: ElementType;
+    value?: string; // For text/number
+    src?: string; // For image
+    x: number;
+    y: number;
+    width?: number;
+    height?: number;
+    rotation?: number;
+    fontSize?: number;
+    color?: string;
+    fontFamily?: string;
+    fontWeight?: string;
+    fontStyle?: string;
+    fontUrl?: string; // For custom fonts
+    gradient?: { enabled: boolean; color1: string; color2: string; angle: number }; // For text gradients
+    cropShape?: 'rectangle' | 'circle' | 'star'; // For shaped images
+    borderRadius?: number; // For rounded rectangle images (0-50%)
+    textAlign?: 'left' | 'center' | 'right';
+    lineHeight?: number;
+}
+
+export interface Template {
+    id: string;
+    imageUrl: string;
+    name: string;
+    createdAt: number;
+}

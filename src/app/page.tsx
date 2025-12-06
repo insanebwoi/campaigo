@@ -1,65 +1,508 @@
-import Image from "next/image";
+"use client";
+
+import Link from "next/link";
+import { useState, useEffect } from "react";
+import {
+  Layers,
+  Link2,
+  Crop,
+  Zap,
+  Target,
+  Download,
+  Award,
+  Share2,
+  CreditCard,
+  Mail,
+  Gift,
+  UserCircle,
+  ArrowRight,
+  Code2,
+  Star,
+  Users,
+  Image,
+  CheckCircle2,
+  Sparkles,
+  LayoutGrid,
+  Palette,
+  Globe,
+  Moon,
+  Sun
+} from "lucide-react";
 
 export default function Home() {
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [activeTestimonial, setActiveTestimonial] = useState(0);
+  const [isDark, setIsDark] = useState(true);
+
+  useEffect(() => {
+    const handleScroll = () => setIsScrolled(window.scrollY > 20);
+    window.addEventListener("scroll", handleScroll);
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setActiveTestimonial((prev) => (prev + 1) % 3);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const stats = [
+    { value: "50K+", label: "Active Users", icon: Users },
+    { value: "1M+", label: "Images Created", icon: Image },
+    { value: "99.9%", label: "Uptime", icon: CheckCircle2 },
+    { value: "4.9", label: "Rating", icon: Star },
+  ];
+
+  const features = [
+    {
+      icon: Palette,
+      title: "Visual Canvas Editor",
+      description: "Drag, drop, resize, and customize elements with our intuitive Fabric.js-powered editor.",
+      gradient: "from-violet-500 to-purple-600",
+    },
+    {
+      icon: Link2,
+      title: "Shareable Links",
+      description: "Generate unique public links for each campaign. Users fill forms and get personalized images instantly.",
+      gradient: "from-blue-500 to-cyan-500",
+    },
+    {
+      icon: Crop,
+      title: "Smart Image Cropping",
+      description: "Circle, star, rounded corners - crop images in any shape with pixel-perfect precision.",
+      gradient: "from-amber-500 to-orange-500",
+    },
+    {
+      icon: Zap,
+      title: "API Integration",
+      description: "RESTful API for programmatic access. Generate images at scale from your apps.",
+      gradient: "from-emerald-500 to-green-500",
+    },
+    {
+      icon: Target,
+      title: "Dynamic Fields",
+      description: "Define text, number, and image placeholders that users can customize.",
+      gradient: "from-rose-500 to-pink-500",
+    },
+    {
+      icon: Download,
+      title: "Instant Export",
+      description: "Download high-quality PNG images or share directly to social media.",
+      gradient: "from-indigo-500 to-blue-500",
+    },
+  ];
+
+  const testimonials = [
+    {
+      name: "Sarah Chen",
+      role: "Marketing Director",
+      company: "TechFlow Inc.",
+      image: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&h=100&fit=crop",
+      quote: "Campaigo transformed our social media workflow. We create personalized campaign images in seconds now.",
+    },
+    {
+      name: "Marcus Johnson",
+      role: "Founder & CEO",
+      company: "CreativeHub",
+      image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop",
+      quote: "The API integration is fantastic. We've automated our entire certificate generation process.",
+    },
+    {
+      name: "Emily Rodriguez",
+      role: "Social Media Manager",
+      company: "BrandX Agency",
+      image: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop",
+      quote: "Best campaign tool I've used. The drag-and-drop builder is incredibly intuitive.",
+    },
+  ];
+
+  const useCases = [
+    { icon: Award, title: "Certificates", desc: "Generate personalized certificates" },
+    { icon: Share2, title: "Social Media", desc: "Create shareable graphics" },
+    { icon: CreditCard, title: "Event Badges", desc: "Design event credentials" },
+    { icon: Mail, title: "Email Graphics", desc: "Personalized email headers" },
+    { icon: Gift, title: "Promotions", desc: "Custom promo materials" },
+    { icon: UserCircle, title: "ID Cards", desc: "Digital ID cards" },
+  ];
+
+  const trustedBy = ["TechFlow", "CreativeHub", "BrandX", "DesignCo", "MediaPro"];
+
+  // Theme colors
+  const theme = {
+    bg: isDark ? "bg-[#0A0A0B]" : "bg-white",
+    bgSecondary: isDark ? "bg-[#111113]" : "bg-gray-50",
+    bgTertiary: isDark ? "bg-[#0D0D0F]" : "bg-gray-100",
+    text: isDark ? "text-white" : "text-gray-900",
+    textSecondary: isDark ? "text-gray-400" : "text-gray-600",
+    textMuted: isDark ? "text-gray-500" : "text-gray-500",
+    border: isDark ? "border-white/5" : "border-gray-200",
+    borderHover: isDark ? "border-white/10" : "border-gray-300",
+    card: isDark ? "bg-white/[0.02]" : "bg-white",
+    cardHover: isDark ? "bg-white/[0.04]" : "bg-gray-50",
+    nav: isDark ? "bg-[#0A0A0B]/95" : "bg-white/95",
+    logoBox: isDark ? "bg-white" : "bg-gray-900",
+    logoIcon: isDark ? "text-[#0A0A0B]" : "text-white",
+    button: isDark ? "bg-white text-[#0A0A0B]" : "bg-gray-900 text-white",
+    buttonHover: isDark ? "hover:bg-gray-100" : "hover:bg-gray-800",
+    buttonSecondary: isDark ? "bg-white/5 border-white/10" : "bg-gray-100 border-gray-200",
+    grid: isDark ? "bg-[linear-gradient(to_right,#ffffff05_1px,transparent_1px),linear-gradient(to_bottom,#ffffff05_1px,transparent_1px)]" : "bg-[linear-gradient(to_right,#00000008_1px,transparent_1px),linear-gradient(to_bottom,#00000008_1px,transparent_1px)]",
+    glow1: isDark ? "bg-purple-500/10" : "bg-purple-500/5",
+    glow2: isDark ? "bg-blue-500/10" : "bg-blue-500/5",
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className={`min-h-screen ${theme.bg} ${theme.text} overflow-hidden transition-colors duration-300`}>
+      {/* Background */}
+      <div className="fixed inset-0 pointer-events-none">
+        <div className={`absolute inset-0 ${theme.grid} bg-[size:60px_60px]`}></div>
+        <div className={`absolute top-0 left-1/4 w-[600px] h-[600px] ${theme.glow1} rounded-full blur-[150px]`}></div>
+        <div className={`absolute bottom-0 right-1/4 w-[500px] h-[500px] ${theme.glow2} rounded-full blur-[120px]`}></div>
+      </div>
+
+      {/* Navbar */}
+      <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isScrolled ? `${theme.nav} backdrop-blur-xl border-b ${theme.border}` : ""}`}>
+        <div className="max-w-7xl mx-auto px-6 py-4">
+          <div className="flex items-center justify-between">
+            {/* Logo */}
+            <Link href="/" className="flex items-center gap-3 group">
+              <div className={`w-10 h-10 ${theme.logoBox} rounded-xl flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform`}>
+                <Layers className={`w-5 h-5 ${theme.logoIcon}`} />
+              </div>
+              <span className={`text-xl font-semibold ${theme.text}`}>Campaigo</span>
+            </Link>
+
+            {/* Nav Links */}
+            <div className="hidden md:flex items-center gap-1">
+              {[
+                { href: "/features", label: "Features" },
+                { href: "/api-docs", label: "Developers" },
+                { href: "/subscription", label: "Pricing" },
+              ].map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={`px-4 py-2 ${theme.textSecondary} hover:${theme.text} rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-all text-sm font-medium`}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+
+            {/* Theme Toggle & Auth */}
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => setIsDark(!isDark)}
+                className={`p-2.5 rounded-lg ${theme.buttonSecondary} border transition-colors`}
+                aria-label="Toggle theme"
+              >
+                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+              <Link href="/auth/login" className={`${theme.textSecondary} hover:${theme.text} font-medium transition-colors text-sm`}>
+                Sign in
+              </Link>
+              <Link href="/auth/signup" className={`px-5 py-2.5 ${theme.button} ${theme.buttonHover} rounded-lg font-medium transition-all text-sm`}>
+                Get Started
+              </Link>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      {/* Hero Section */}
+      <section className="relative pt-32 pb-24 px-6">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center max-w-4xl mx-auto mb-20">
+            {/* Badge */}
+            <div className={`inline-flex items-center gap-2 px-4 py-2 ${theme.card} border ${theme.border} rounded-full text-sm mb-8`}>
+              <Sparkles className="w-4 h-4 text-amber-500" />
+              <span className={theme.textSecondary}>Launch Week: New API Features Available</span>
+            </div>
+
+            {/* Hero Title */}
+            <h1 className="text-5xl md:text-6xl lg:text-7xl font-semibold mb-8 leading-[1.1] tracking-tight">
+              <span className={theme.text}>Dynamic Image</span>
+              <br />
+              <span className={theme.text}>Generation Platform</span>
+            </h1>
+
+            {/* Subtitle */}
+            <p className={`text-lg md:text-xl ${theme.textSecondary} mb-12 max-w-2xl mx-auto leading-relaxed`}>
+              Create customizable image templates, share via unique links, and let users generate personalized visuals. Trusted by 50,000+ businesses.
+            </p>
+
+            {/* CTA Buttons */}
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16">
+              <Link href="/builder" className={`group px-8 py-4 ${theme.button} ${theme.buttonHover} rounded-xl font-semibold text-base transition-all flex items-center gap-2`}>
+                Start Building
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </Link>
+              <Link href="/api-docs" className={`px-8 py-4 ${theme.buttonSecondary} border rounded-xl font-medium text-base hover:opacity-80 transition-all flex items-center gap-2`}>
+                <Code2 className="w-4 h-4" />
+                View API
+              </Link>
+            </div>
+
+            {/* Trusted By */}
+            <div className="flex flex-col items-center gap-4">
+              <p className={`text-xs ${theme.textMuted} uppercase tracking-wider`}>Trusted by industry leaders</p>
+              <div className="flex items-center gap-8">
+                {trustedBy.map((company, i) => (
+                  <span key={i} className={`${theme.textMuted} font-medium text-sm`}>{company}</span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Stats */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-4xl mx-auto mb-20">
+            {stats.map((stat, i) => (
+              <div key={i} className={`text-center p-6 ${theme.card} border ${theme.border} rounded-2xl`}>
+                <stat.icon className={`w-5 h-5 ${theme.textMuted} mx-auto mb-3`} />
+                <div className={`text-2xl font-semibold ${theme.text} mb-1`}>{stat.value}</div>
+                <div className={`text-sm ${theme.textMuted}`}>{stat.label}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Hero Image/Preview */}
+          <div className="relative max-w-5xl mx-auto">
+            <div className={`absolute inset-0 ${isDark ? "bg-gradient-to-r from-purple-500/10 to-blue-500/10" : "bg-gradient-to-r from-purple-500/5 to-blue-500/5"} rounded-3xl blur-3xl`}></div>
+            <div className={`relative ${theme.bgSecondary} rounded-2xl border ${theme.border} overflow-hidden shadow-2xl`}>
+              <div className={`flex items-center gap-2 px-4 py-3 border-b ${theme.border} ${theme.bg}`}>
+                <div className="flex gap-1.5">
+                  <div className={`w-3 h-3 rounded-full ${isDark ? "bg-white/10" : "bg-gray-300"}`}></div>
+                  <div className={`w-3 h-3 rounded-full ${isDark ? "bg-white/10" : "bg-gray-300"}`}></div>
+                  <div className={`w-3 h-3 rounded-full ${isDark ? "bg-white/10" : "bg-gray-300"}`}></div>
+                </div>
+                <div className={`flex-1 text-center text-xs ${theme.textMuted} font-medium`}>Campaign Builder</div>
+              </div>
+              <div className={`aspect-[16/9] ${theme.bgTertiary} flex items-center justify-center p-8`}>
+                <div className="grid grid-cols-4 gap-4 w-full max-w-4xl">
+                  {/* Sidebar */}
+                  <div className={`${theme.bgSecondary} rounded-xl p-4 border ${theme.border}`}>
+                    <div className={`text-xs ${theme.textMuted} font-medium mb-4`}>Elements</div>
+                    <div className="space-y-2">
+                      {[{ icon: LayoutGrid, label: "Template" }, { icon: Target, label: "Text Field" }, { icon: Image, label: "Image" }, { icon: Globe, label: "Publish" }].map((item, i) => (
+                        <div key={i} className={`flex items-center gap-2 p-2 rounded-lg hover:${theme.cardHover} cursor-pointer transition-colors`}>
+                          <item.icon className={`w-4 h-4 ${theme.textMuted}`} />
+                          <span className={`text-xs ${theme.textSecondary}`}>{item.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  {/* Canvas */}
+                  <div className={`col-span-3 ${theme.bg} rounded-xl border ${theme.border} aspect-[4/3] flex items-center justify-center`}>
+                    <div className="text-center space-y-4">
+                      <div className={`w-16 h-16 ${theme.card} border ${theme.border} rounded-2xl mx-auto flex items-center justify-center`}>
+                        <Layers className={`w-7 h-7 ${theme.textMuted}`} />
+                      </div>
+                      <div>
+                        <div className={`text-sm font-medium ${theme.text} mb-1`}>Campaign Canvas</div>
+                        <div className={`text-xs ${theme.textMuted}`}>Drag elements to design</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Features Section */}
+      <section id="features" className="py-32 px-6 relative">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center mb-20">
+            <p className={`text-sm ${theme.textMuted} uppercase tracking-wider mb-4`}>Platform Features</p>
+            <h2 className={`text-4xl md:text-5xl font-semibold mb-6 ${theme.text}`}>
+              Everything you need to create
+            </h2>
+            <p className={`text-lg ${theme.textSecondary} max-w-2xl mx-auto`}>
+              Professional-grade tools designed for enterprises and developers.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {features.map((feature, i) => (
+              <div
+                key={i}
+                className={`group p-8 ${theme.card} border ${theme.border} rounded-2xl hover:${theme.cardHover} hover:${theme.borderHover} transition-all`}
+              >
+                <div className={`w-12 h-12 bg-gradient-to-br ${feature.gradient} rounded-xl flex items-center justify-center mb-6`}>
+                  <feature.icon className="w-6 h-6 text-white" />
+                </div>
+                <h3 className={`text-lg font-semibold ${theme.text} mb-2`}>{feature.title}</h3>
+                <p className={`${theme.textSecondary} text-sm leading-relaxed`}>{feature.description}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Use Cases Section */}
+      <section id="use-cases" className="py-32 px-6 relative">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center mb-16">
+            <p className={`text-sm ${theme.textMuted} uppercase tracking-wider mb-4`}>Use Cases</p>
+            <h2 className={`text-4xl md:text-5xl font-semibold mb-6 ${theme.text}`}>
+              Built for every industry
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            {useCases.map((useCase, i) => (
+              <div key={i} className={`group p-6 ${theme.card} border ${theme.border} rounded-2xl text-center hover:${theme.cardHover} hover:${theme.borderHover} transition-all cursor-pointer`}>
+                <div className={`w-10 h-10 ${theme.card} border ${theme.border} rounded-xl mx-auto mb-4 flex items-center justify-center group-hover:scale-110 transition-transform`}>
+                  <useCase.icon className={`w-5 h-5 ${theme.textSecondary}`} />
+                </div>
+                <h3 className={`font-medium ${theme.text} text-sm mb-1`}>{useCase.title}</h3>
+                <p className={`text-xs ${theme.textMuted}`}>{useCase.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Testimonials Section */}
+      <section className="py-32 px-6 relative">
+        <div className="max-w-4xl mx-auto">
+          <div className="text-center mb-16">
+            <p className={`text-sm ${theme.textMuted} uppercase tracking-wider mb-4`}>Testimonials</p>
+            <h2 className={`text-4xl md:text-5xl font-semibold ${theme.text}`}>
+              Trusted by teams worldwide
+            </h2>
+          </div>
+
+          <div className="relative min-h-[300px]">
+            {testimonials.map((testimonial, i) => (
+              <div
+                key={i}
+                className={`transition-all duration-500 ${i === activeTestimonial ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 absolute inset-0 pointer-events-none"
+                  }`}
+              >
+                <div className={`${theme.card} border ${theme.border} rounded-2xl p-10 text-center`}>
+                  <img
+                    src={testimonial.image}
+                    alt={testimonial.name}
+                    className={`w-16 h-16 rounded-full mx-auto mb-6 border-2 ${theme.border}`}
+                  />
+                  <p className={`text-xl md:text-2xl ${theme.text} mb-8 leading-relaxed font-light`}>"{testimonial.quote}"</p>
+                  <div>
+                    <p className={`font-medium ${theme.text}`}>{testimonial.name}</p>
+                    <p className={`${theme.textMuted} text-sm`}>{testimonial.role}, {testimonial.company}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Dots */}
+          <div className="flex justify-center gap-2 mt-8">
+            {testimonials.map((_, i) => (
+              <button
+                key={i}
+                onClick={() => setActiveTestimonial(i)}
+                className={`w-2 h-2 rounded-full transition-all ${i === activeTestimonial ? `${isDark ? "bg-white" : "bg-gray-900"} w-6` : `${isDark ? "bg-white/20" : "bg-gray-300"}`
+                  }`}
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* API Section */}
+      <section className="py-32 px-6 relative">
+        <div className="max-w-7xl mx-auto">
+          <div className="grid md:grid-cols-2 gap-16 items-center">
+            <div>
+              <p className={`text-sm ${theme.textMuted} uppercase tracking-wider mb-4`}>For Developers</p>
+              <h2 className={`text-4xl md:text-5xl font-semibold mb-6 ${theme.text}`}>
+                Powerful REST API
+              </h2>
+              <p className={`text-lg ${theme.textSecondary} mb-8 leading-relaxed`}>
+                Integrate image generation into your applications. Create campaigns programmatically and generate images at scale.
+              </p>
+              <ul className="space-y-4 mb-8">
+                {["RESTful endpoints", "API key authentication", "Webhook support", "Rate limiting included"].map((item, i) => (
+                  <li key={i} className={`flex items-center gap-3 ${theme.textSecondary}`}>
+                    <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              <div className="flex gap-4">
+                <Link href="/api-docs" className={`px-6 py-3 ${theme.button} ${theme.buttonHover} rounded-xl font-medium transition-all`}>
+                  Read Documentation
+                </Link>
+              </div>
+            </div>
+            <div className={`${theme.bgSecondary} rounded-2xl border ${theme.border} overflow-hidden`}>
+              <div className={`flex items-center gap-2 px-4 py-3 border-b ${theme.border} ${theme.bg}`}>
+                <div className="flex gap-1.5">
+                  <div className={`w-3 h-3 rounded-full ${isDark ? "bg-white/10" : "bg-gray-300"}`}></div>
+                  <div className={`w-3 h-3 rounded-full ${isDark ? "bg-white/10" : "bg-gray-300"}`}></div>
+                  <div className={`w-3 h-3 rounded-full ${isDark ? "bg-white/10" : "bg-gray-300"}`}></div>
+                </div>
+                <div className={`text-xs ${theme.textMuted} font-medium ml-2`}>Terminal</div>
+              </div>
+              <pre className={`p-6 text-sm ${theme.textSecondary} font-mono overflow-x-auto`}>
+                {`curl -X POST /api/campaigns/{id}/generate \\
+  -H "x-api-key: cpg_your_key" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "fields": {
+      "name": "John Doe",
+      "photo": "https://..."
+    }
+  }'`}
+              </pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Section */}
+      <section className="py-32 px-6 relative">
+        <div className="max-w-3xl mx-auto text-center">
+          <h2 className={`text-4xl md:text-5xl font-semibold mb-6 ${theme.text}`}>
+            Ready to get started?
+          </h2>
+          <p className={`text-lg ${theme.textSecondary} mb-12 max-w-xl mx-auto`}>
+            Join thousands of teams creating dynamic campaign images with Campaigo.
           </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <Link href="/auth/signup" className={`group px-8 py-4 ${theme.button} ${theme.buttonHover} rounded-xl font-semibold text-base transition-all flex items-center gap-2`}>
+              Start for Free
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </Link>
+            <Link href="/subscription" className={`px-8 py-4 ${theme.textSecondary} hover:${theme.text} font-medium transition-colors`}>
+              View pricing →
+            </Link>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </section>
+
+      {/* Footer */}
+      <footer className={`py-12 px-6 border-t ${theme.border}`}>
+        <div className="max-w-7xl mx-auto">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="flex items-center gap-3">
+              <div className={`w-8 h-8 ${theme.logoBox} rounded-lg flex items-center justify-center`}>
+                <Layers className={`w-4 h-4 ${theme.logoIcon}`} />
+              </div>
+              <span className={`text-base font-semibold ${theme.text}`}>Campaigo</span>
+            </div>
+            <div className={`flex items-center gap-8 text-sm ${theme.textMuted}`}>
+              <Link href="/features" className={`hover:${theme.text} transition-colors`}>Features</Link>
+              <Link href="/api-docs" className={`hover:${theme.text} transition-colors`}>Developers</Link>
+              <Link href="/subscription" className={`hover:${theme.text} transition-colors`}>Pricing</Link>
+              <Link href="/dashboard" className={`hover:${theme.text} transition-colors`}>Dashboard</Link>
+            </div>
+            <p className={`${theme.textMuted} text-sm`}>© 2025 Campaigo. All rights reserved.</p>
+          </div>
         </div>
-      </main>
+      </footer>
     </div>
   );
 }
