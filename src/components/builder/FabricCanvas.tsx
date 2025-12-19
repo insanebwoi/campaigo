@@ -9,6 +9,7 @@ import { useTheme } from "@/context/ThemeContext";
 import toast from "react-hot-toast";
 import AddElementModal from "./AddElementModal";
 import { Trash2, Undo, Redo, Copy, ClipboardPaste, Type, Crop as CropIcon, X, Grid as GridIcon, ZoomIn, ZoomOut, Maximize, AlignLeft, AlignCenter, AlignRight, Plus, Save, Download, Layers } from "lucide-react";
+import LayersPanel from "./LayersPanel";
 
 import ReactCrop, { type Crop, type PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
@@ -43,6 +44,17 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
     // Clipboard State
     const [clipboard, setClipboard] = useState<any>(null);
+
+    // Layers State
+    const [layersList, setLayersList] = useState<Array<{
+        id: string;
+        type: 'text' | 'number' | 'image' | 'sticker';
+        name: string;
+        visible: boolean;
+        index: number;
+    }>>([]);
+    const [selectedLayerId, setSelectedLayerId] = useState<string | undefined>();
+    const [showLayersPanel, setShowLayersPanel] = useState(false);
 
     // Helper to load images securely with CORS
     const loadImageSecurely = (url: string): Promise<HTMLImageElement> => {
@@ -237,6 +249,149 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             fabricCanvas.requestRenderAll();
             saveHistory(fabricCanvas);
         });
+    };
+
+    // Layer Management Functions
+    const syncLayersFromCanvas = () => {
+        if (!fabricCanvas) return;
+
+        const objects = fabricCanvas.getObjects();
+        const newLayers = objects.map((obj, index) => {
+            // @ts-ignore
+            const elementType = obj.elementType || 'text';
+            // @ts-ignore
+            const fieldName = obj.fieldName || '';
+            // @ts-ignore
+            const objText = obj.text || '';
+
+            let name = fieldName || objText || `${elementType} ${index + 1}`;
+            if (name.length > 25) name = name.substring(0, 25) + '...';
+
+            return {
+                // @ts-ignore
+                id: obj.id || `obj-${index}`,
+                type: elementType as any,
+                name: name,
+                visible: obj.visible !== false,
+                index: index
+            };
+        });
+
+        setLayersList(newLayers.reverse()); // Reverse so top layer appears first
+    };
+
+    // Sync layers whenever canvas changes
+    useEffect(() => {
+        if (!fabricCanvas) return;
+
+        const handleChange = () => {
+            syncLayersFromCanvas();
+        };
+
+        fabricCanvas.on('object:added', handleChange);
+        fabricCanvas.on('object:removed', handleChange);
+        fabricCanvas.on('object:modified', handleChange);
+        fabricCanvas.on('selection:created', (e) => {
+            // @ts-ignore
+            const selected = e.selected?.[0];
+            if (selected) {
+                // @ts-ignore
+                setSelectedLayerId(selected.id);
+            }
+        });
+        fabricCanvas.on('selection:updated', (e) => {
+            // @ts-ignore
+            const selected = e.selected?.[0];
+            if (selected) {
+                // @ts-ignore
+                setSelectedLayerId(selected.id);
+            }
+        });
+        fabricCanvas.on('selection:cleared', () => {
+            setSelectedLayerId(undefined);
+        });
+
+        // Initial sync
+        syncLayersFromCanvas();
+
+        return () => {
+            fabricCanvas.off('object:added', handleChange);
+            fabricCanvas.off('object:removed', handleChange);
+            fabricCanvas.off('object:modified', handleChange);
+        };
+    }, [fabricCanvas]);
+
+    const handleSelectLayer = (id: string) => {
+        if (!fabricCanvas) return;
+
+        const objects = fabricCanvas.getObjects();
+        // @ts-ignore
+        const obj = objects.find(o => o.id === id);
+
+        if (obj) {
+            fabricCanvas.setActiveObject(obj);
+            fabricCanvas.requestRenderAll();
+            setSelectedLayerId(id);
+        }
+    };
+
+    const handleMoveLayer = (id: string, direction: 'up' | 'down' | 'top' | 'bottom') => {
+        if (!fabricCanvas) return;
+
+        const objects = fabricCanvas.getObjects();
+        // @ts-ignore
+        const obj = objects.find(o => o.id === id);
+
+        if (!obj) return;
+
+        switch (direction) {
+            case 'up':
+                fabricCanvas.bringObjectForward(obj);
+                break;
+            case 'down':
+                fabricCanvas.sendObjectBackwards(obj);
+                break;
+            case 'top':
+                fabricCanvas.bringObjectToFront(obj);
+                break;
+            case 'bottom':
+                fabricCanvas.sendObjectToBack(obj);
+                break;
+        }
+
+        fabricCanvas.requestRenderAll();
+        saveHistory(fabricCanvas);
+        syncLayersFromCanvas();
+    };
+
+    const handleToggleLayerVisibility = (id: string) => {
+        if (!fabricCanvas) return;
+
+        const objects = fabricCanvas.getObjects();
+        // @ts-ignore
+        const obj = objects.find(o => o.id === id);
+
+        if (obj) {
+            obj.set('visible', !obj.visible);
+            fabricCanvas.requestRenderAll();
+            syncLayersFromCanvas();
+        }
+    };
+
+    const handleDeleteLayer = (id: string) => {
+        if (!fabricCanvas) return;
+
+        const objects = fabricCanvas.getObjects();
+        // @ts-ignore
+        const obj = objects.find(o => o.id === id);
+
+        if (obj) {
+            fabricCanvas.remove(obj);
+            fabricCanvas.requestRenderAll();
+            toast.success("Layer deleted");
+            saveHistory(fabricCanvas);
+            syncLayersFromCanvas();
+        }
     };
 
     // Event Listeners for History
@@ -719,6 +874,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             // @ts-ignore
             textbox.gradient = gradient;
         }
+        // @ts-ignore - Assign unique ID
+        textbox.id = `text-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
         fabricCanvas.add(textbox);
         fabricCanvas.setActiveObject(textbox);
@@ -750,6 +907,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             img.elementType = 'image';
             // @ts-ignore
             img.fieldName = fieldName;
+            // @ts-ignore - Assign unique ID
+            img.id = `image-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
             fabricCanvas.add(img);
             fabricCanvas.setActiveObject(img);
             saveHistory(fabricCanvas);
@@ -774,6 +933,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
             // @ts-ignore - Custom property
             img.elementType = 'sticker';
+            // @ts-ignore - Assign unique ID
+            img.id = `sticker-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
             fabricCanvas.add(img);
             fabricCanvas.bringObjectToFront(img);
@@ -1425,20 +1586,31 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     // Calculate toolbar position - Removed as we calculate it on click now
 
     return (
-        <div className="flex gap-4 relative w-full max-w-6xl mx-auto">
-            {/* Left Sidebar - Elements Panel */}
-            <div className={`w-56 flex-shrink-0 ${theme.cardSolid} rounded-2xl border ${theme.border} p-4 h-fit`}>
-                <h3 className={`text-sm font-semibold ${theme.text} mb-4 flex items-center gap-2`}>
+        <div className="flex flex-col md:flex-row gap-4 relative w-full max-w-6xl mx-auto">
+            {/* Left Sidebar - Elements Panel (Bottom on mobile, Left on desktop) */}
+            <div className={`w-full md:w-56 flex-shrink-0 ${theme.cardSolid} rounded-2xl border ${theme.border} p-4 h-fit order-2 md:order-1`}>
+                <h3 className={`hidden md:flex text-sm font-semibold ${theme.text} mb-4 items-center gap-2`}>
                     <Layers className="w-4 h-4" />
                     Elements
                 </h3>
-                <div className="space-y-2">
+                {/* Desktop Layout - Full with labels */}
+                <div className="hidden md:block space-y-2">
                     <button
                         onClick={() => setIsModalOpen(true)}
                         className={`w-full flex items-center gap-3 px-4 py-3 ${theme.button} ${theme.buttonHover} rounded-xl font-medium transition shadow-sm`}
                     >
                         <Plus className="w-5 h-5" />
                         Add Element
+                    </button>
+
+                    {/* Layers Toggle Button */}
+                    <button
+                        onClick={() => setShowLayersPanel(!showLayersPanel)}
+                        className={`w-full flex items-center gap-3 px-4 py-2.5 ${showLayersPanel ? (isDark ? 'bg-white/10 text-white' : 'bg-amber-50 text-amber-700') : `${theme.buttonSecondary} ${theme.textSecondary}`} border ${theme.border} rounded-xl transition`}
+                    >
+                        <Layers className="w-4 h-4" />
+                        <span className="text-sm font-medium">Layers</span>
+                        <span className={`ml-auto text-xs ${theme.textMuted}`}>({layersList.length})</span>
                     </button>
 
                     <div className={`h-px ${theme.divider} my-3`}></div>
@@ -1544,10 +1716,119 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                         </button>
                     </div>
                 </div>
+
+                {/* Mobile Layout - Compact icon grid (2 rows max) */}
+                <div className="md:hidden grid grid-cols-6 gap-2">
+                    {/* Row 1: Main actions */}
+                    <button
+                        onClick={() => setIsModalOpen(true)}
+                        className={`p-3 ${theme.button} ${theme.buttonHover} rounded-lg transition shadow-sm flex items-center justify-center`}
+                        title="Add Element"
+                    >
+                        <Plus className="w-5 h-5" />
+                    </button>
+
+                    <button
+                        onClick={() => setShowLayersPanel(!showLayersPanel)}
+                        className={`p-3 ${showLayersPanel ? (isDark ? 'bg-white/10 text-white' : 'bg-amber-50 text-amber-700') : `${theme.buttonSecondary} ${theme.textSecondary}`} border ${theme.border} rounded-lg transition flex items-center justify-center relative`}
+                        title="Layers"
+                    >
+                        <Layers className="w-5 h-5" />
+                        {layersList.length > 0 && (
+                            <span className="absolute -top-1 -right-1 w-4 h-4 bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                                {layersList.length}
+                            </span>
+                        )}
+                    </button>
+
+                    <button
+                        onClick={undo}
+                        disabled={historyStep <= 0}
+                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition disabled:opacity-30 flex items-center justify-center`}
+                        title="Undo"
+                    >
+                        <Undo className="w-5 h-5" />
+                    </button>
+
+                    <button
+                        onClick={redo}
+                        disabled={historyStep >= history.length - 1}
+                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition disabled:opacity-30 flex items-center justify-center`}
+                        title="Redo"
+                    >
+                        <Redo className="w-5 h-5" />
+                    </button>
+
+                    <button
+                        onClick={copy}
+                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition flex items-center justify-center`}
+                        title="Copy"
+                    >
+                        <Copy className="w-5 h-5" />
+                    </button>
+
+                    <button
+                        onClick={paste}
+                        disabled={!clipboard}
+                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition disabled:opacity-30 flex items-center justify-center`}
+                        title="Paste"
+                    >
+                        <ClipboardPaste className="w-5 h-5" />
+                    </button>
+
+                    {/* Row 2: View and zoom controls */}
+                    <button
+                        onClick={toggleGrid}
+                        className={`p-3 ${showGrid ? (isDark ? 'bg-white/10 text-white' : 'bg-blue-50 text-blue-600') : `${theme.buttonSecondary} ${theme.textSecondary}`} border ${theme.border} rounded-lg transition flex items-center justify-center`}
+                        title="Toggle Grid"
+                    >
+                        <GridIcon className="w-5 h-5" />
+                    </button>
+
+                    <button
+                        onClick={handleZoomOut}
+                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition flex items-center justify-center`}
+                        title="Zoom Out"
+                    >
+                        <ZoomOut className="w-5 h-5" />
+                    </button>
+
+                    <button
+                        onClick={handleZoomIn}
+                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition flex items-center justify-center`}
+                        title="Zoom In"
+                    >
+                        <ZoomIn className="w-5 h-5" />
+                    </button>
+
+                    <button
+                        onClick={handleZoomToFit}
+                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.textSecondary} rounded-lg transition flex items-center justify-center`}
+                        title="Fit to View"
+                    >
+                        <Maximize className="w-5 h-5" />
+                    </button>
+
+                    <button
+                        onClick={handleSave}
+                        className={`p-3 ${theme.button} ${theme.buttonHover} rounded-lg transition shadow-sm flex items-center justify-center`}
+                        title="Save"
+                    >
+                        <Save className="w-5 h-5" />
+                    </button>
+
+                    <button
+                        onClick={handleExport}
+                        className={`p-3 ${isDark ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30' : 'bg-emerald-600 text-white hover:bg-emerald-700'} rounded-lg transition flex items-center justify-center`}
+                        title="Export"
+                    >
+                        <Download className="w-5 h-5" />
+                    </button>
+                </div>
             </div>
 
-            {/* Canvas Area */}
-            <div className="flex-1 relative">
+            {/* Canvas Area (Top on mobile, Right on desktop) */}
+            <div className="flex-1 relative order-1 md:order-2">
                 <div className={`${theme.cardSolid} rounded-2xl border ${theme.border} p-6 flex items-center justify-center min-h-[500px]`}>
                     <div
                         ref={containerRef}
@@ -1958,9 +2239,26 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     }}
                 />
             )}
+
+            {/* Floating Layers Panel Overlay */}
+            {showLayersPanel && (
+                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:justify-start p-4 pointer-events-none">
+                    <div className="pointer-events-auto">
+                        <LayersPanel
+                            layers={layersList}
+                            selectedLayerId={selectedLayerId}
+                            onSelectLayer={handleSelectLayer}
+                            onMoveLayer={handleMoveLayer}
+                            onToggleVisibility={handleToggleLayerVisibility}
+                            onDeleteLayer={handleDeleteLayer}
+                            onClose={() => setShowLayersPanel(false)}
+                            isOpen={showLayersPanel}
+                        />
+                    </div>
+                </div>
+            )}
         </div>
     );
 });
 
 export default FabricCanvas;
-

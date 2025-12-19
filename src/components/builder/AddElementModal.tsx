@@ -449,20 +449,20 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm">
-            <div className={`relative ${theme.modal} border ${theme.border} rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-md max-h-[95vh] sm:max-h-[90vh] flex flex-col overflow-hidden`}>
+            <div className={`relative ${theme.modal} border ${theme.border} rounded-xl sm:rounded-2xl lg:rounded-3xl shadow-2xl w-full max-w-[95vw] sm:max-w-lg md:max-w-xl max-h-[98vh] sm:max-h-[95vh] md:max-h-[90vh] flex flex-col overflow-hidden`}>
 
                 {isCropping ? (
                     <div className="flex flex-col h-full">
-                        <div className={`sticky top-0 z-10 ${theme.modalHeader} border-b ${theme.border} px-4 sm:px-6 py-3 sm:py-4`}>
+                        <div className={`${theme.modalHeader} border-b ${theme.border} px-3 sm:px-4 md:px-6 py-2.5 sm:py-3 md:py-4 flex-shrink-0`}>
                             <div className="flex justify-between items-center">
-                                <h2 className={`text-lg sm:text-xl font-bold ${theme.text}`}>
+                                <h2 className={`text-base sm:text-lg md:text-xl font-bold ${theme.text}`}>
                                     Crop Image
                                 </h2>
                                 <button
                                     onClick={() => { setIsCropping(false); removeImage(); }}
-                                    className={`p-2 rounded-lg ${theme.buttonSecondary} ${theme.textSecondary} hover:${theme.text} transition-colors`}
+                                    className={`p-1.5 sm:p-2 rounded-lg ${theme.buttonSecondary} ${theme.textSecondary} hover:${theme.text} transition-colors`}
                                 >
-                                    <X className="w-5 h-5" />
+                                    <X className="w-4 h-4 sm:w-5 sm:h-5" />
                                 </button>
                             </div>
                         </div>
@@ -541,63 +541,63 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
                 ) : (
                     <>
                         {/* Fixed Header */}
-                        <div className={`sticky top-0 z-10 ${theme.modalHeader} border-b ${theme.border} px-4 sm:px-6 py-3 sm:py-4`}>
+                        <div className={`${theme.modalHeader} border-b ${theme.border} px-3 sm:px-4 md:px-6 py-2.5 sm:py-3 md:py-4 flex-shrink-0`}>
                             <div className="flex justify-between items-center">
-                                <h2 className={`text-lg sm:text-xl font-bold ${theme.text}`}>
+                                <h2 className={`text-base sm:text-lg md:text-xl font-bold ${theme.text}`}>
                                     Add Element
                                 </h2>
                                 <button
                                     onClick={onClose}
-                                    className={`p-2 rounded-lg ${theme.buttonSecondary} ${theme.textSecondary} hover:${theme.text} transition-colors`}
+                                    className={`p-1.5 sm:p-2 rounded-lg ${theme.buttonSecondary} ${theme.textSecondary} hover:${theme.text} transition-colors`}
                                 >
-                                    <X className="w-5 h-5" />
+                                    <X className="w-4 h-4 sm:w-5 sm:h-5" />
                                 </button>
                             </div>
 
-                            <div className={`flex mt-4 border ${theme.border} rounded-xl overflow-hidden`}>
+                            <div className={`flex mt-3 sm:mt-4 border ${theme.border} rounded-lg sm:rounded-xl overflow-hidden`}>
                                 <button
-                                    className={`flex-1 py-2.5 font-medium text-center text-sm transition-colors flex items-center justify-center gap-2 ${activeTab === 'text'
+                                    className={`flex-1 py-2 sm:py-2.5 font-medium text-center text-xs sm:text-sm transition-colors flex items-center justify-center gap-1.5 sm:gap-2 ${activeTab === 'text'
                                         ? isDark ? 'bg-white/10 text-white' : 'bg-amber-50 text-amber-700'
                                         : `${theme.bgSecondary} ${theme.textSecondary}`
                                         }`}
                                     onClick={() => setActiveTab('text')}
                                 >
-                                    <Type className="w-4 h-4" /> Text
+                                    <Type className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> <span className="hidden xs:inline">Text</span>
                                 </button>
                                 <div className={`w-px ${theme.divider}`}></div>
                                 <button
-                                    className={`flex-1 py-2.5 font-medium text-center text-sm transition-colors flex items-center justify-center gap-2 ${activeTab === 'image'
+                                    className={`flex-1 py-2 sm:py-2.5 font-medium text-center text-xs sm:text-sm transition-colors flex items-center justify-center gap-1.5 sm:gap-2 ${activeTab === 'image'
                                         ? isDark ? 'bg-white/10 text-white' : 'bg-amber-50 text-amber-700'
                                         : `${theme.bgSecondary} ${theme.textSecondary}`
                                         }`}
                                     onClick={() => setActiveTab('image')}
                                 >
-                                    <ImageIcon className="w-4 h-4" /> Image
+                                    <ImageIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> <span className="hidden xs:inline">Image</span>
                                 </button>
                                 <div className={`w-px ${theme.divider}`}></div>
                                 <button
-                                    className={`flex-1 py-2.5 font-medium text-center text-sm transition-colors flex items-center justify-center gap-2 ${activeTab === 'sticker'
+                                    className={`flex-1 py-2 sm:py-2.5 font-medium text-center text-xs sm:text-sm transition-colors flex items-center justify-center gap-1.5 sm:gap-2 ${activeTab === 'sticker'
                                         ? isDark ? 'bg-white/10 text-white' : 'bg-amber-50 text-amber-700'
                                         : `${theme.bgSecondary} ${theme.textSecondary}`
                                         }`}
                                     onClick={() => setActiveTab('sticker')}
                                 >
-                                    <StickerIcon className="w-4 h-4" /> Sticker
+                                    <StickerIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> <span className="hidden xs:inline">Sticker</span>
                                 </button>
                             </div>
                         </div>
 
-                        <div className="p-4 sm:p-6 overflow-y-auto">
+                        <div className="p-3 sm:p-4 md:p-6 overflow-y-auto overflow-x-hidden flex-1 max-h-[calc(100vh-200px)]">
                             {activeTab === 'text' ? (
-                                <form onSubmit={handleTextSubmit} className="space-y-4">
+                                <form onSubmit={handleTextSubmit} className="space-y-3 sm:space-y-4">
                                     {/* Field Name */}
                                     <div>
-                                        <label className={`block text-sm font-medium ${theme.text} mb-1`}>Field Name (Label)</label>
+                                        <label className={`block text-xs sm:text-sm font-medium ${theme.text} mb-1`}>Field Name (Label)</label>
                                         <input
                                             type="text"
                                             value={fieldName}
                                             onChange={(e) => setFieldName(e.target.value)}
-                                            className={`w-full border ${theme.border} ${theme.input} rounded-xl py-2.5 px-3 ${theme.inputFocus} outline-none transition`}
+                                            className={`w-full border ${theme.border} ${theme.input} rounded-lg sm:rounded-xl py-2 sm:py-2.5 px-2.5 sm:px-3 text-sm sm:text-base ${theme.inputFocus} outline-none transition`}
                                             placeholder="e.g. Name, Date, Title"
                                         />
                                         <p className={`text-xs ${theme.textMuted} mt-1`}>This will be the label shown to users when editing.</p>
@@ -605,26 +605,27 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
 
                                     {/* Text Content */}
                                     <div>
-                                        <label className={`block text-sm font-medium ${theme.text} mb-1`}>Default Content</label>
+                                        <label className={`block text-xs sm:text-sm font-medium ${theme.text} mb-1`}>Default Content</label>
                                         <input
                                             type="text"
                                             value={textValue}
                                             onChange={(e) => setTextValue(e.target.value)}
-                                            className={`w-full border ${theme.border} ${theme.input} rounded-xl py-2.5 px-3 ${theme.inputFocus} outline-none transition`}
+                                            className={`w-full border ${theme.border} ${theme.input} rounded-lg sm:rounded-xl py-2 sm:py-2.5 px-2.5 sm:px-3 text-sm sm:text-base ${theme.inputFocus} outline-none transition`}
                                             placeholder="Enter text or number"
                                         />
                                     </div>
 
                                     {/* Font Family & Style */}
                                     <div className="space-y-3">
-                                        <div className="flex gap-4">
+                                        <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
                                             <div className="flex-[2]">
-                                                <label className={`block text-sm font-medium ${theme.text} mb-1`}>Font Family</label>
+                                                <label className={`block text-xs sm:text-sm font-medium ${theme.text} mb-1`}>Font Family</label>
                                                 <select
                                                     value={fontFamily}
                                                     onChange={(e) => setFontFamily(e.target.value)}
-                                                    className={`w-full border ${theme.border} ${theme.input} rounded-xl py-2.5 px-3 ${theme.inputFocus} outline-none transition`}
+                                                    className={`w-full border ${theme.border} ${theme.input} rounded-lg sm:rounded-xl py-2 sm:py-2.5 px-2.5 sm:px-3 text-sm sm:text-base ${theme.inputFocus} outline-none transition max-h-[200px]`}
                                                     style={{ fontFamily: fontFamily }}
+                                                    size={1}
                                                 >
                                                     {/* Saved Fonts */}
                                                     {savedFonts.length > 0 && (
