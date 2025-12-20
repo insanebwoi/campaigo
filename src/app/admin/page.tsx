@@ -297,6 +297,65 @@ export default function AdminPage() {
                                     </div>
                                 </div>
                             </div>
+
+                            {/* Quick Actions */}
+                            <div className={`${theme.cardSolid} border ${theme.border} rounded-xl p-6`}>
+                                <h3 className={`font-semibold ${theme.text} mb-4`}>Quick Actions</h3>
+                                <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-4">
+                                    <a
+                                        href="/admin/pro-approvals"
+                                        className={`p-4 rounded-xl border ${theme.border} ${theme.cardHover} transition-all group flex items-center gap-4`}
+                                    >
+                                        <div className={`w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center`}>
+                                            <Crown className="w-6 h-6 text-amber-500" />
+                                        </div>
+                                        <div>
+                                            <p className={`font-semibold ${theme.text}`}>Pro Approvals</p>
+                                            <p className={`text-xs ${theme.textMuted}`}>Review upgrade requests</p>
+                                        </div>
+                                        <ChevronRight className={`w-5 h-5 ${theme.textMuted} ml-auto group-hover:translate-x-1 transition-transform`} />
+                                    </a>
+                                    <a
+                                        href="/admin/users"
+                                        className={`p-4 rounded-xl border ${theme.border} ${theme.cardHover} transition-all group flex items-center gap-4`}
+                                    >
+                                        <div className={`w-12 h-12 rounded-xl bg-blue-500/10 flex items-center justify-center`}>
+                                            <Users className="w-6 h-6 text-blue-500" />
+                                        </div>
+                                        <div>
+                                            <p className={`font-semibold ${theme.text}`}>Manage Users</p>
+                                            <p className={`text-xs ${theme.textMuted}`}>View all users</p>
+                                        </div>
+                                        <ChevronRight className={`w-5 h-5 ${theme.textMuted} ml-auto group-hover:translate-x-1 transition-transform`} />
+                                    </a>
+                                    <a
+                                        href="/admin/campaigns"
+                                        className={`p-4 rounded-xl border ${theme.border} ${theme.cardHover} transition-all group flex items-center gap-4`}
+                                    >
+                                        <div className={`w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center`}>
+                                            <Image className="w-6 h-6 text-emerald-500" />
+                                        </div>
+                                        <div>
+                                            <p className={`font-semibold ${theme.text}`}>All Campaigns</p>
+                                            <p className={`text-xs ${theme.textMuted}`}>Browse campaigns</p>
+                                        </div>
+                                        <ChevronRight className={`w-5 h-5 ${theme.textMuted} ml-auto group-hover:translate-x-1 transition-transform`} />
+                                    </a>
+                                    <a
+                                        href="/admin/gallery"
+                                        className={`p-4 rounded-xl border ${theme.border} ${theme.cardHover} transition-all group flex items-center gap-4`}
+                                    >
+                                        <div className={`w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center`}>
+                                            <LayoutTemplate className="w-6 h-6 text-purple-500" />
+                                        </div>
+                                        <div>
+                                            <p className={`font-semibold ${theme.text}`}>Gallery</p>
+                                            <p className={`text-xs ${theme.textMuted}`}>Manage templates</p>
+                                        </div>
+                                        <ChevronRight className={`w-5 h-5 ${theme.textMuted} ml-auto group-hover:translate-x-1 transition-transform`} />
+                                    </a>
+                                </div>
+                            </div>
                         </div>
                     )}
 
