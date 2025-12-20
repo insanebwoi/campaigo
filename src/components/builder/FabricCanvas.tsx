@@ -815,7 +815,19 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                                 top: el.y || 0
                             });
                         } else if (el.cropShape === 'star') {
-                            // Points are already relative to center based on calculation
+                            const outerRadius = Math.min(imgWidth, imgHeight) / 2;
+                            const innerRadius = outerRadius * 0.5;
+                            const points: { x: number; y: number }[] = [];
+
+                            for (let i = 0; i < 10; i++) {
+                                const radius = i % 2 === 0 ? outerRadius : innerRadius;
+                                const angle = (i * Math.PI) / 5 - Math.PI / 2;
+                                points.push({
+                                    x: radius * Math.cos(angle),
+                                    y: radius * Math.sin(angle)
+                                });
+                            }
+
                             const clipPath = new fabric.Polygon(points, {
                                 left: imgWidth / 2,
                                 top: imgHeight / 2,
