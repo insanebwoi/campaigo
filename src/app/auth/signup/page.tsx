@@ -6,6 +6,7 @@ import { auth, db } from "@/lib/firebase";
 import { doc, setDoc } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import toast from "react-hot-toast";
 
 export default function SignupPage() {
@@ -49,12 +50,13 @@ export default function SignupPage() {
                 <div className="w-full max-w-md">
                     {/* Mobile Logo */}
                     <div className="lg:hidden flex items-center justify-center gap-2 mb-10">
-                        <div className="w-10 h-10 bg-[#1A1D26] rounded-xl flex items-center justify-center">
-                            <svg className="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
-                                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-                            </svg>
-                        </div>
-                        <span className="text-xl font-bold text-[#1A1D26]">Campaigo</span>
+                        <Image
+                            src="/logo-light.png"
+                            alt="Campaigo"
+                            width={150}
+                            height={45}
+                            className="h-9 w-auto"
+                        />
                     </div>
 
                     <div className="text-center mb-10">
@@ -166,12 +168,14 @@ export default function SignupPage() {
                 <div className="relative z-10 flex flex-col justify-center px-16">
                     <div className="mb-12">
                         <div className="flex items-center gap-3 mb-8">
-                            <div className="w-12 h-12 bg-[#1A1D26] rounded-xl flex items-center justify-center">
-                                <svg className="w-7 h-7 text-white" viewBox="0 0 24 24" fill="currentColor">
-                                    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-                                </svg>
-                            </div>
-                            <span className="text-2xl font-bold text-[#1A1D26]">Campaigo</span>
+                            <Image
+                                src="/logo-light.png"
+                                alt="Campaigo"
+                                width={180}
+                                height={50}
+                                className="h-10 w-auto"
+                                priority
+                            />
                         </div>
                         <h1 className="text-5xl font-bold text-[#1A1D26] mb-6 leading-tight">
                             Start creating<br />today

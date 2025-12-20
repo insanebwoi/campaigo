@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import NextImage from "next/image";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Link2,
   Crop,
@@ -33,10 +33,34 @@ import {
   Image
 } from "lucide-react";
 
+// Custom hook for scroll reveal animations
+function useScrollReveal() {
+  useEffect(() => {
+    const revealElements = document.querySelectorAll('.reveal, .reveal-left, .reveal-right, .reveal-scale');
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('revealed');
+          }
+        });
+      },
+      { threshold: 0.1, rootMargin: '0px 0px -50px 0px' }
+    );
+
+    revealElements.forEach((el) => observer.observe(el));
+    return () => revealElements.forEach((el) => observer.unobserve(el));
+  }, []);
+}
+
 export default function Home() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [activeTestimonial, setActiveTestimonial] = useState(0);
   const [isDark, setIsDark] = useState(true);
+
+  // Initialize scroll reveal
+  useScrollReveal();
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 20);
@@ -52,10 +76,10 @@ export default function Home() {
   }, []);
 
   const stats = [
-    { value: "⚡", label: "Lightning Fast", subtext: "Generate in seconds", icon: Timer },
-    { value: "🎨", label: "Easy Builder", subtext: "Drag & drop editor", icon: MousePointerClick },
-    { value: "∞", label: "Unlimited Shapes", subtext: "Creative freedom", icon: Shapes },
-    { value: "🔌", label: "API Ready", subtext: "Developer friendly", icon: Puzzle },
+    { label: "Lightning Fast", desc: "Generate images in seconds", icon: Timer, color: "text-amber-500" },
+    { label: "Easy Builder", desc: "Intuitive drag & drop", icon: MousePointerClick, color: "text-blue-500" },
+    { label: "Unlimited Shapes", desc: "Creative freedom", icon: Shapes, color: "text-purple-500" },
+    { label: "API Ready", desc: "Developer friendly", icon: Puzzle, color: "text-emerald-500" },
   ];
 
   const features = [
@@ -259,10 +283,12 @@ export default function Home() {
           {/* Stats */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-4xl mx-auto mb-20">
             {stats.map((stat, i) => (
-              <div key={i} className={`text-center p-6 ${theme.card} border ${theme.border} rounded-2xl`}>
-                <stat.icon className={`w-5 h-5 ${theme.textMuted} mx-auto mb-3`} />
-                <div className={`text-2xl font-semibold ${theme.text} mb-1`}>{stat.value}</div>
-                <div className={`text-sm ${theme.textMuted}`}>{stat.label}</div>
+              <div key={i} className={`reveal delay-${(i + 1) * 100} text-center p-6 ${theme.card} border ${theme.border} rounded-2xl hover:scale-105 transition-transform duration-300`}>
+                <div className={`w-12 h-12 mx-auto mb-4 rounded-xl ${isDark ? 'bg-white/5' : 'bg-gray-50'} flex items-center justify-center`}>
+                  <stat.icon className={`w-6 h-6 ${stat.color}`} />
+                </div>
+                <div className={`font-semibold ${theme.text} mb-1`}>{stat.label}</div>
+                <div className={`text-sm ${theme.textMuted}`}>{stat.desc}</div>
               </div>
             ))}
           </div>
@@ -315,7 +341,7 @@ export default function Home() {
       {/* Features Section */}
       <section id="features" className="py-32 px-6 relative">
         <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-20">
+          <div className="text-center mb-20 reveal">
             <p className={`text-sm ${theme.textMuted} uppercase tracking-wider mb-4`}>Platform Features</p>
             <h2 className={`text-4xl md:text-5xl font-semibold mb-6 ${theme.text}`}>
               Everything you need to create
@@ -329,7 +355,7 @@ export default function Home() {
             {features.map((feature, i) => (
               <div
                 key={i}
-                className={`group p-8 ${theme.card} border ${theme.border} rounded-2xl hover:${theme.cardHover} hover:${theme.borderHover} transition-all`}
+                className={`reveal delay-${(i % 3 + 1) * 100} group p-8 ${theme.card} border ${theme.border} rounded-2xl hover:${theme.cardHover} hover:${theme.borderHover} transition-all hover:scale-[1.02]`}
               >
                 <div className={`w-12 h-12 ${isDark ? 'bg-white/10' : 'bg-gray-100'} rounded-xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform`}>
                   <feature.icon className={`w-6 h-6 ${isDark ? 'text-white' : 'text-gray-900'}`} />
@@ -345,7 +371,7 @@ export default function Home() {
       {/* Use Cases Section */}
       <section id="use-cases" className="py-32 px-6 relative">
         <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
+          <div className="text-center mb-16 reveal">
             <p className={`text-sm ${theme.textMuted} uppercase tracking-wider mb-4`}>Use Cases</p>
             <h2 className={`text-4xl md:text-5xl font-semibold mb-6 ${theme.text}`}>
               Built for every industry

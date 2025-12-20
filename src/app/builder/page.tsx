@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, Suspense, useRef } from "react";
+import Image from "next/image";
 import SubscriptionGuard from "@/components/auth/SubscriptionGuard";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import dynamic from 'next/dynamic';
@@ -263,10 +264,14 @@ function BuilderContent() {
                                         <ArrowLeft className="w-5 h-5" />
                                     </button>
                                     <Link href="/" className="flex items-center gap-3">
-                                        <div className={`w-10 h-10 ${theme.button} rounded-xl flex items-center justify-center shadow-lg`}>
-                                            <Layers className="w-5 h-5" />
-                                        </div>
-                                        <span className={`text-xl font-semibold ${theme.text} hidden sm:block`}>Campaigo</span>
+                                        <Image
+                                            src={isDark ? "/logo-dark.png" : "/logo-light.png"}
+                                            alt="Campaigo"
+                                            width={120}
+                                            height={35}
+                                            className="h-7 w-auto"
+                                            priority
+                                        />
                                     </Link>
                                     <div className={`h-6 w-px ${theme.border} mx-2`}></div>
                                     <div>

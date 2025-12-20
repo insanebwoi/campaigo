@@ -8,6 +8,7 @@ import { db } from "@/lib/firebase";
 import { collection, getDocs, query, where, orderBy, deleteDoc, doc } from "firebase/firestore";
 import { Campaign } from "@/types";
 import Link from "next/link";
+import Image from "next/image";
 import toast from "react-hot-toast";
 import AnalyticsCharts from "@/components/analytics/AnalyticsCharts";
 import {
@@ -154,12 +155,14 @@ export default function Dashboard() {
                         <div className="flex items-center justify-between">
                             {/* Logo */}
                             <Link href="/" className="flex items-center gap-2">
-                                <div className={`w-9 h-9 ${isDark ? 'bg-white' : 'bg-[#1A1D26]'} rounded-xl flex items-center justify-center shadow-lg`}>
-                                    <svg className={`w-5 h-5 ${isDark ? 'text-[#0A0A0B]' : 'text-white'}`} viewBox="0 0 24 24" fill="currentColor">
-                                        <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-                                    </svg>
-                                </div>
-                                <span className={`text-xl font-bold ${theme.text}`}>Campaigo</span>
+                                <Image
+                                    src={isDark ? "/logo-dark.png" : "/logo-light.png"}
+                                    alt="Campaigo"
+                                    width={120}
+                                    height={35}
+                                    className="h-7 w-auto"
+                                    priority
+                                />
                             </Link>
 
                             {/* User Info */}
