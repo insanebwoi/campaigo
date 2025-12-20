@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import BulkCreateModal from "@/components/dashboard/BulkCreateModal";
 import PlanSelectionModal from "@/components/dashboard/PlanSelectionModal";
+import CampaignSetupModal from "@/components/dashboard/CampaignSetupModal";
 import { useRouter } from "next/navigation";
 
 export default function Dashboard() {
@@ -35,6 +36,8 @@ export default function Dashboard() {
     const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
     const [selectedCampaignForBulk, setSelectedCampaignForBulk] = useState<Campaign | null>(null);
     const [unusedProCredits, setUnusedProCredits] = useState<number>(0);
+    const [isSetupModalOpen, setIsSetupModalOpen] = useState(false);
+    const [selectedSetupPlan, setSelectedSetupPlan] = useState<'free' | 'basic' | 'pro'>('free');
     const router = useRouter();
 
     // Check if user is enterprise
@@ -102,6 +105,24 @@ export default function Dashboard() {
         fetchCampaigns();
         fetchProCredits();
     }, [user]);
+
+    // Handle opening setup modal with plan
+    const handleDesignCampaign = (plan: 'free' | 'basic' | 'pro') => {
+        setSelectedSetupPlan(plan);
+        setIsSetupModalOpen(true);
+    };
+
+    // Handle campaign setup submission
+    const handleCampaignSetup = (data: { name: string; description: string; tags: string[] }) => {
+        const params = new URLSearchParams({
+            plan: selectedSetupPlan,
+            name: data.name,
+            description: data.description || '',
+            tags: data.tags.join(',')
+        });
+        router.push(`/builder?${params.toString()}`);
+        setIsSetupModalOpen(false);
+    };
 
     // Close dropdown when clicking outside (but not deleteConfirm - that has its own timeout)
     useEffect(() => {
@@ -343,7 +364,7 @@ export default function Dashboard() {
 
                                 {/* CTA Button */}
                                 <button
-                                    onClick={() => router.push('/builder?plan=basic')}
+                                    onClick={() => handleDesignCampaign('basic')}
                                     className="w-full py-4 bg-gradient-to-r from-blue-500 to-blue-600 text-white font-bold text-lg rounded-xl shadow-lg hover:shadow-xl transition-all hover:scale-[1.02] flex items-center justify-center gap-2"
                                 >
                                     <Sparkles className="w-5 h-5" />
@@ -412,7 +433,7 @@ export default function Dashboard() {
 
                                 {/* CTA Button */}
                                 <button
-                                    onClick={() => router.push('/builder?plan=pro')}
+                                    onClick={() => handleDesignCampaign('pro')}
                                     className="w-full py-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold text-lg rounded-xl shadow-lg hover:shadow-xl transition-all hover:scale-[1.02] flex items-center justify-center gap-2"
                                 >
                                     <Sparkles className="w-5 h-5" />
@@ -972,6 +993,13 @@ export default function Dashboard() {
                 <PlanSelectionModal
                     isOpen={isPlanModalOpen}
                     onClose={() => setIsPlanModalOpen(false)}
+                />
+                {/* Campaign Setup Modal - for Design Campaign Now buttons */}
+                <CampaignSetupModal
+                    isOpen={isSetupModalOpen}
+                    onClose={() => setIsSetupModalOpen(false)}
+                    onSubmit={handleCampaignSetup}
+                    plan={selectedSetupPlan}
                 />
             </div>
         </ProtectedRoute>
