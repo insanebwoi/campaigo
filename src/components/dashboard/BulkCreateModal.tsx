@@ -369,8 +369,8 @@ export default function BulkCreateModal({ isOpen, onClose, campaigns }: BulkCrea
                                             className={`w-full p-2.5 rounded-xl border ${theme.border} ${theme.bgSecondary} ${theme.text} text-sm focus:border-amber-500 outline-none`}
                                         >
                                             <option value="">-- Don't Map --</option>
-                                            {headers.map(h => (
-                                                <option key={h} value={h}>{h}</option>
+                                            {headers.map((h, idx) => (
+                                                <option key={`${h}-${idx}`} value={h}>{h}</option>
                                             ))}
                                         </select>
                                     </div>
