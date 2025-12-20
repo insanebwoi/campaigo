@@ -52,8 +52,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             }
 
             // Check if admin based on email (simple hardcoded check for safety + DB role)
-            // You can add your admin email here
-            const adminEmails = ["admin@campaigo.com"];
+            const adminEmails = ["admin@campaigo.com", "ihsanmohammed320@gmail.com"];
             if (firebaseUser.email && adminEmails.includes(firebaseUser.email)) {
                 role = 'admin';
             }

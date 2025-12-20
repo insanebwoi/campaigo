@@ -5,12 +5,22 @@ export interface UserProfile {
     photoURL: string | null;
     subscription?: Subscription;
     role?: 'user' | 'admin';
+    plan?: 'free' | 'pro' | 'pay_as_you_go';
+    usage?: UserUsage;
+}
+
+export interface UserUsage {
+    campaignsCreated: number;
+    downloadsUsed: number;
+    downloadCredits: number;
+    lastReset: number; // Timestamp for monthly reset
 }
 
 export interface Subscription {
-    plan: 'pro' | 'free';
+    plan: 'pro' | 'free' | 'pay_as_you_go';
     status: 'active' | 'inactive' | 'expired';
     expiry: number; // Timestamp
+    downloadCredits?: number;
 }
 
 export interface Campaign {
@@ -60,5 +70,22 @@ export interface Template {
     id: string;
     imageUrl: string;
     name: string;
+    category?: string;
+    description?: string;
+    tags?: string[];
+    isActive?: boolean;
     createdAt: number;
+    createdBy?: string;
+}
+
+export interface PricingPlan {
+    id: string;
+    name: string;
+    price: number;
+    currency: string;
+    features: string[];
+    limits: {
+        campaigns?: number;
+        downloads?: number;
+    };
 }

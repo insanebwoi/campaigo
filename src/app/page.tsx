@@ -59,37 +59,31 @@ export default function Home() {
       icon: Palette,
       title: "Visual Canvas Editor",
       description: "Drag, drop, resize, and customize elements with our intuitive Fabric.js-powered editor.",
-      gradient: "from-violet-500 to-purple-600",
     },
     {
       icon: Link2,
       title: "Shareable Links",
       description: "Generate unique public links for each campaign. Users fill forms and get personalized images instantly.",
-      gradient: "from-blue-500 to-cyan-500",
     },
     {
       icon: Crop,
       title: "Smart Image Cropping",
       description: "Circle, star, rounded corners - crop images in any shape with pixel-perfect precision.",
-      gradient: "from-amber-500 to-orange-500",
     },
     {
       icon: Zap,
       title: "API Integration",
       description: "RESTful API for programmatic access. Generate images at scale from your apps.",
-      gradient: "from-emerald-500 to-green-500",
     },
     {
       icon: Target,
       title: "Dynamic Fields",
       description: "Define text, number, and image placeholders that users can customize.",
-      gradient: "from-rose-500 to-pink-500",
     },
     {
       icon: Download,
       title: "Instant Export",
       description: "Download high-quality PNG images or share directly to social media.",
-      gradient: "from-indigo-500 to-blue-500",
     },
   ];
 
@@ -329,8 +323,8 @@ export default function Home() {
                 key={i}
                 className={`group p-8 ${theme.card} border ${theme.border} rounded-2xl hover:${theme.cardHover} hover:${theme.borderHover} transition-all`}
               >
-                <div className={`w-12 h-12 bg-gradient-to-br ${feature.gradient} rounded-xl flex items-center justify-center mb-6`}>
-                  <feature.icon className="w-6 h-6 text-white" />
+                <div className={`w-12 h-12 ${isDark ? 'bg-white/10' : 'bg-gray-100'} rounded-xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform`}>
+                  <feature.icon className={`w-6 h-6 ${isDark ? 'text-white' : 'text-gray-900'}`} />
                 </div>
                 <h3 className={`text-lg font-semibold ${theme.text} mb-2`}>{feature.title}</h3>
                 <p className={`${theme.textSecondary} text-sm leading-relaxed`}>{feature.description}</p>
