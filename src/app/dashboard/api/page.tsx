@@ -64,14 +64,15 @@ export default function ApiManagementPage() {
         try {
             const keysQuery = query(
                 collection(db, "api_keys"),
-                where("userId", "==", user.uid),
-                orderBy("createdAt", "desc")
+                where("userId", "==", user.uid)
             );
             const snapshot = await getDocs(keysQuery);
             const keys: ApiKey[] = [];
             snapshot.forEach((doc) => {
                 keys.push({ id: doc.id, ...doc.data() } as ApiKey);
             });
+            // Sort client-side to avoid needing a composite index
+            keys.sort((a, b) => b.createdAt - a.createdAt);
             setApiKeys(keys);
         } catch (error) {
             console.error("Error fetching API keys:", error);

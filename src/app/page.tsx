@@ -555,9 +555,9 @@ export default function Home() {
           <div className={`pt-8 border-t ${theme.border} flex flex-col md:flex-row items-center justify-between gap-4`}>
             <p className={`${theme.textMuted} text-sm`}>© 2025 Campaigo. All rights reserved.</p>
             <div className={`flex items-center gap-6 text-sm ${theme.textMuted}`}>
-              <span className={`hover:${theme.text} cursor-pointer transition-colors`}>Privacy</span>
-              <span className={`hover:${theme.text} cursor-pointer transition-colors`}>Terms</span>
-              <span className={`hover:${theme.text} cursor-pointer transition-colors`}>Contact</span>
+              <Link href="/privacy" className={`hover:${theme.text} transition-colors`}>Privacy Policy</Link>
+              <Link href="/terms" className={`hover:${theme.text} transition-colors`}>Terms of Service</Link>
+              <Link href="/contact" className={`hover:${theme.text} transition-colors`}>Contact</Link>
             </div>
           </div>
         </div>

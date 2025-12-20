@@ -31,10 +31,10 @@ export default function MinimalFooter() {
                     {/* Links */}
                     <div className={`flex items-center gap-4 sm:gap-6 text-xs sm:text-sm ${theme.textMuted}`}>
                         <Link href="/privacy" className={`hover:${theme.text} transition-colors`}>
-                            Privacy
+                            Privacy Policy
                         </Link>
                         <Link href="/terms" className={`hover:${theme.text} transition-colors`}>
-                            Terms
+                            Terms of Service
                         </Link>
                         <Link href="/contact" className={`hover:${theme.text} transition-colors`}>
                             Contact

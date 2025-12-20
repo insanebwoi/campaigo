@@ -58,10 +58,10 @@ export default function Header() {
                     <div className="flex items-center gap-3">
                         <button
                             onClick={toggleTheme}
-                            className={`p-2.5 rounded-lg ${theme.buttonSecondary} border ${theme.border} transition-colors`}
+                            className={`p-2.5 rounded-lg ${theme.buttonSecondary} border ${theme.border} ${theme.text} transition-colors`}
                             aria-label="Toggle theme"
                         >
-                            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                            {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
                         </button>
 
                         {user ? (
@@ -99,9 +99,9 @@ export default function Header() {
                         {/* Mobile Menu Toggle */}
                         <button
                             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                            className={`md:hidden p-2.5 rounded-lg ${theme.buttonSecondary} border ${theme.border}`}
+                            className={`md:hidden p-2.5 rounded-lg ${theme.buttonSecondary} border ${theme.border} ${theme.text}`}
                         >
-                            {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+                            {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
                         </button>
                     </div>
                 </div>

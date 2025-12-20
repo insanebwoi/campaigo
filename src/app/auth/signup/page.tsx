@@ -103,7 +103,7 @@ export default function SignupPage() {
                         <div className="flex items-start gap-3 pt-2">
                             <input type="checkbox" className="w-4 h-4 mt-0.5 rounded border-gray-300 text-[#1A1D26] focus:ring-[#1A1D26]" required />
                             <p className="text-sm text-[#6B7280]">
-                                I agree to the <span className="text-[#1A1D26] font-medium cursor-pointer hover:text-amber-600">Terms of Service</span> and <span className="text-[#1A1D26] font-medium cursor-pointer hover:text-amber-600">Privacy Policy</span>
+                                I agree to the <Link href="/terms" className="text-[#1A1D26] font-medium cursor-pointer hover:text-amber-600">Terms of Service</Link> and <Link href="/privacy" className="text-[#1A1D26] font-medium cursor-pointer hover:text-amber-600">Privacy Policy</Link>
                             </p>
                         </div>
 

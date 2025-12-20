@@ -41,6 +41,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     const { isDark, theme } = useTheme();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const originalSize = useRef<{ width: number; height: number } | null>(null);
+    const baseScale = useRef(1); // Scale factor between original image and builder canvas
 
     // History State
     const [history, setHistory] = useState<string[]>([]);
@@ -119,10 +120,11 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     const img = new fabric.FabricImage(imgElement);
 
                     // Calculate dimensions
-                    const maxWidth = 800;
+                    const maxWidth = 1200; // Limit builder width for performance while maintaining high resolution
                     const scale = (img.width && img.width > maxWidth) ? maxWidth / img.width : 1;
-                    const width = (img.width || 800) * scale;
-                    const height = (img.height || 600) * scale;
+                    baseScale.current = scale;
+                    const width = (img.width || 1200) * scale;
+                    const height = (img.height || 800) * scale;
 
                     // Check if canvas is still valid before modifying
                     // @ts-ignore
@@ -1172,13 +1174,15 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         if (!fabricCanvas) return;
         try {
             const zoom = fabricCanvas.getZoom();
-            // Prevent extreme multipliers if zoom is very small
-            const multiplier = zoom > 0.01 ? 2 / zoom : 1;
+            // Calculate multiplier to get back to original high-res dimensions or better (2x for retina)
+            // multiplier = DesiredScale / CurrentScale
+            // Result size will be (CanvasSize * Multiplier)
+            const multiplier = zoom > 0.01 ? (2 / (baseScale.current * zoom)) : 2;
 
             const dataUrl = fabricCanvas.toDataURL({
                 format: 'png',
                 quality: 1,
-                multiplier: multiplier // HD export, accounting for zoom
+                multiplier: multiplier // HD export, accounting for both builder scaling and responsive zoom
             });
             onExport(dataUrl);
 
@@ -1201,7 +1205,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             if (!fabricCanvas) return null;
             try {
                 const zoom = fabricCanvas.getZoom();
-                const multiplier = zoom > 0.01 ? 2 / zoom : 1;
+                // Match the high-res multiplier used in handleExport
+                const multiplier = zoom > 0.01 ? (2 / (baseScale.current * zoom)) : 2;
                 return fabricCanvas.toDataURL({
                     format: 'png',
                     quality: 1,
