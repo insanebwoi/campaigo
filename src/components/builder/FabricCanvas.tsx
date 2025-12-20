@@ -15,6 +15,7 @@ import StandardModal from "../common/StandardModal";
 import ReactCrop, { type Crop, type PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { getCroppedImg } from '@/lib/cropImage';
+import { BASE_WIDTH, BASE_HEIGHT, normalizeElement, denormalizeElement, needsMigration } from '@/lib/canvasCoordinates';
 
 interface FabricCanvasProps {
     baseImageUrl: string;
@@ -688,7 +689,37 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             return;
         }
 
+        // Get canvas dimensions for denormalization
+        const currentWidth = originalSize.current?.width || fabricCanvas.width || BASE_WIDTH;
+        const currentHeight = originalSize.current?.height || fabricCanvas.height || BASE_HEIGHT;
+
+        // Check if elements are in normalized format (values between 0 and ~2)
+        // Legacy pixel format would have values > 2 for x, y positions
+        const isNormalizedData = initialElements.length > 0 &&
+            initialElements.every(el => {
+                // If x or y is less than 2, it's likely normalized (percentage)
+                // Pixel values would typically be > 10
+                return (el.x !== undefined && el.x < 2) && (el.y !== undefined && el.y < 2);
+            });
+
+        // Helper function to convert normalized value to pixels
+        const toPixels = (value: number, dimension: 'width' | 'height') => {
+            if (!isNormalizedData) return value; // Legacy data, use as-is
+            return dimension === 'width'
+                ? value * currentWidth
+                : value * currentHeight;
+        };
+
         initialElements.forEach((el) => {
+            // Denormalize element coordinates if necessary
+            const pixelX = toPixels(el.x || 0, 'width');
+            const pixelY = toPixels(el.y || 0, 'height');
+            const pixelWidth = toPixels(el.width || 0, 'width');
+            const pixelHeight = toPixels(el.height || 0, 'height');
+            const pixelFontSize = isNormalizedData && el.fontSize
+                ? el.fontSize * currentHeight
+                : el.fontSize || 24;
+
             if (el.type === 'text' || el.type === 'number') {
                 // Load custom font if fontUrl is provided
                 const loadFont = async () => {
@@ -703,10 +734,10 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     }
 
                     const textbox = new fabric.Textbox(el.value || '', {
-                        left: el.x,
-                        top: el.y,
-                        width: el.width || 200,
-                        fontSize: el.fontSize || 24,
+                        left: pixelX,
+                        top: pixelY,
+                        width: pixelWidth || 200,
+                        fontSize: pixelFontSize,
                         fill: el.color || '#000000',
                         fontFamily: el.fontFamily || 'Roboto',
                         fontWeight: el.fontWeight || 'normal',
@@ -723,8 +754,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                         const coords = {
                             x1: 0,
                             y1: 0,
-                            x2: Math.cos(angleRad) * (el.width || 200),
-                            y2: Math.sin(angleRad) * (el.fontSize || 24),
+                            x2: Math.cos(angleRad) * (pixelWidth || 200),
+                            y2: Math.sin(angleRad) * pixelFontSize,
                         };
 
                         const gradientFill = new fabric.Gradient({
@@ -769,12 +800,12 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     const img = new fabric.FabricImage(imgElement);
 
                     // Calculate scale based on saved dimensions vs original dimensions
-                    const scaleX = (el.width && img.width) ? el.width / img.width : 0.5;
-                    const scaleY = (el.height && img.height) ? el.height / img.height : 0.5;
+                    const scaleX = (pixelWidth && img.width) ? pixelWidth / img.width : 0.5;
+                    const scaleY = (pixelHeight && img.height) ? pixelHeight / img.height : 0.5;
 
                     img.set({
-                        left: el.x,
-                        top: el.y,
+                        left: pixelX,
+                        top: pixelY,
                         angle: el.rotation || 0,
                         scaleX: scaleX,
                         scaleY: scaleY,
@@ -819,8 +850,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                             });
                             img.set({ clipPath, originX: 'left', originY: 'top' });
                             img.set({
-                                left: el.x || 0,
-                                top: el.y || 0
+                                left: pixelX,
+                                top: pixelY
                             });
                         } else if (el.cropShape === 'star') {
                             const outerRadius = Math.min(imgWidth, imgHeight) / 2;
@@ -844,8 +875,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                             });
                             img.set({ clipPath, originX: 'left', originY: 'top' });
                             img.set({
-                                left: el.x || 0,
-                                top: el.y || 0
+                                left: pixelX,
+                                top: pixelY
                             });
                         }
                     } else if (el.borderRadius && el.borderRadius > 0) {
@@ -1072,6 +1103,12 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
         try {
             const objects = fabricCanvas.getObjects();
+            const zoom = fabricCanvas.getZoom();
+
+            // Get the logical canvas dimensions (unzoomed)
+            const canvasWidth = (fabricCanvas.width || 800) / zoom;
+            const canvasHeight = (fabricCanvas.height || 600) / zoom;
+
             const elements: CampaignElement[] = objects.map((obj, index) => {
                 // @ts-ignore
                 const type = obj.elementType || 'text'; // Default to text if missing
@@ -1098,9 +1135,9 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                 // @ts-ignore
                 const gradientValue = obj.gradient || null;
 
-                // Normalize coordinates if origin is center (like stickers)
-                let x = obj.left || 0;
-                let y = obj.top || 0;
+                // Get pixel coordinates (adjusting for zoom)
+                let x = (obj.left || 0) / zoom;
+                let y = (obj.top || 0) / zoom;
                 if (obj.originX === 'center') {
                     x = x - (obj.width ? obj.width * (obj.scaleX || 1) / 2 : 0);
                 }
@@ -1108,20 +1145,26 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     y = y - (obj.height ? obj.height * (obj.scaleY || 1) / 2 : 0);
                 }
 
+                const pixelWidth = obj.width ? obj.width * (obj.scaleX || 1) : 0;
+                const pixelHeight = obj.height ? obj.height * (obj.scaleY || 1) : 0;
+                const pixelFontSize = (fontSizeValue || 24) * (obj.scaleY || 1);
+
                 const element: any = {
                     id: `el-${Date.now()}-${index}`,
                     type: type as ElementType,
-                    x: x,
-                    y: y,
-                    width: obj.width ? obj.width * (obj.scaleX || 1) : 0,
-                    height: obj.height ? obj.height * (obj.scaleY || 1) : 0,
+                    // Store as NORMALIZED (percentage) values
+                    x: x / canvasWidth,
+                    y: y / canvasHeight,
+                    width: pixelWidth / canvasWidth,
+                    height: pixelHeight / canvasHeight,
                     rotation: obj.angle || 0,
                     fieldName: fieldNameValue,
                 };
 
                 if (type === 'text' || type === 'number') {
                     element.value = textValue;
-                    element.fontSize = (fontSizeValue || 24) * (obj.scaleY || 1);
+                    // Normalize font size against canvas height
+                    element.fontSize = pixelFontSize / canvasHeight;
                     element.color = colorValue;
                     element.textAlign = (obj as any).textAlign || 'left';
                     // @ts-ignore
@@ -1146,7 +1189,6 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
             // Generate Preview
             let previewUrl: string | undefined;
-            const zoom = fabricCanvas.getZoom();
 
             // Only generate preview if not silent OR every 5th auto-save to save performance
             if (!silent || (historyStep % 5 === 0)) {
@@ -1162,10 +1204,10 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             }
 
             const sanitizedElements = JSON.parse(JSON.stringify(elements));
-            const logicalWidth = (fabricCanvas.width || 800) / zoom;
-            const logicalHeight = (fabricCanvas.height || 600) / zoom;
 
-            onSave(sanitizedElements, logicalWidth, logicalHeight, previewUrl, silent);
+            // Always save BASE dimensions, not current canvas dimensions
+            // This ensures consistent coordinate system across devices
+            onSave(sanitizedElements, BASE_WIDTH, BASE_HEIGHT, previewUrl, silent);
 
             if (!silent) {
                 // Show inline success animation instead of toast
