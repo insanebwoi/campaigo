@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { X, Download, Share2, Copy, Check } from 'lucide-react';
+import { Download, Share2, Copy, Check } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useTheme } from '@/context/ThemeContext';
+import StandardModal from '../common/StandardModal';
 
 interface CampaignResultModalProps {
     isOpen: boolean;
@@ -62,50 +64,49 @@ export default function CampaignResultModal({ isOpen, onClose, imageUrl }: Campa
         }
     };
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
-                <div className="p-4 border-b flex justify-between items-center">
-                    <h2 className="text-xl font-bold text-gray-900">Your Image is Ready!</h2>
-                    <button onClick={onClose} className="text-gray-500 hover:text-gray-700 p-1 hover:bg-gray-100 rounded-full">
-                        <X className="w-6 h-6" />
-                    </button>
-                </div>
+    const { theme, isDark } = useTheme();
 
-                <div className="p-6 flex-1 overflow-y-auto flex flex-col items-center bg-gray-50">
+    return (
+        <StandardModal
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Your Image is Ready!"
+        >
+            <div className="space-y-6">
+                <div className={`p-4 rounded-xl flex flex-col items-center ${theme.bgTertiary}`}>
                     <img
                         src={imageUrl}
                         alt="Generated Campaign"
-                        className="w-full h-auto rounded-lg shadow-lg border border-gray-200"
+                        className="w-full h-auto rounded-lg shadow-lg border border-gray-200 dark:border-gray-800"
                     />
                 </div>
 
-                <div className="p-6 border-t bg-white grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-3">
                     <button
                         onClick={handleDownload}
-                        className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
+                        className={`flex flex-col items-center justify-center gap-2 p-4 rounded-2xl ${isDark ? 'bg-blue-500/10 text-blue-400' : 'bg-blue-50 text-blue-700'} hover:opacity-80 transition`}
                     >
                         <Download className="w-6 h-6" />
-                        <span className="text-sm font-medium">Download</span>
+                        <span className="text-xs font-bold">Download</span>
                     </button>
 
                     <button
                         onClick={handleShare}
-                        className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition"
+                        className={`flex flex-col items-center justify-center gap-2 p-4 rounded-2xl ${isDark ? 'bg-indigo-500/10 text-indigo-400' : 'bg-indigo-50 text-indigo-700'} hover:opacity-80 transition`}
                     >
                         <Share2 className="w-6 h-6" />
-                        <span className="text-sm font-medium">Share</span>
+                        <span className="text-xs font-bold">Share</span>
                     </button>
 
                     <button
                         onClick={handleCopy}
-                        className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-gray-50 text-gray-700 hover:bg-gray-100 transition"
+                        className={`flex flex-col items-center justify-center gap-2 p-4 rounded-2xl ${theme.bgSecondary} ${theme.text} hover:opacity-80 transition`}
                     >
-                        {copied ? <Check className="w-6 h-6 text-green-600" /> : <Copy className="w-6 h-6" />}
-                        <span className="text-sm font-medium">{copied ? "Copied!" : "Copy"}</span>
+                        {copied ? <Check className="w-6 h-6 text-green-500" /> : <Copy className="w-6 h-6" />}
+                        <span className="text-xs font-bold">{copied ? "Copied!" : "Copy"}</span>
                     </button>
                 </div>
             </div>
-        </div>
+        </StandardModal>
     );
 }

@@ -7,10 +7,12 @@ import { db } from '@/lib/firebase';
 import { Campaign, CampaignElement } from '@/types';
 import dynamic from 'next/dynamic';
 import { FabricCanvasHandle } from '@/components/builder/FabricCanvas';
-import { Download, Share2, Copy, ArrowRight, ArrowLeft, Check, Image, Type, Hash, Sparkles, Crop, X } from 'lucide-react';
+import { Download, Share2, Copy, ArrowRight, ArrowLeft, Check, Image, Type, Hash, Sparkles, Crop, X, Save } from 'lucide-react';
 import ReactCrop, { type Crop as CropType, type PixelCrop, centerCrop, makeAspectCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { getCroppedImg } from '@/lib/cropImage';
+import { useTheme } from '@/context/ThemeContext';
+import StandardModal from '@/components/common/StandardModal';
 
 const FabricCanvas = dynamic(() => import("@/components/builder/FabricCanvas"), {
     ssr: false,
@@ -121,28 +123,18 @@ function ImageCropModal({
         return '1:1 (Fixed)';
     };
 
-    return (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-xl overflow-hidden">
-                {/* Header */}
-                <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center">
-                            <Crop className="w-5 h-5 text-purple-600" />
-                        </div>
-                        <div>
-                            <h3 className="font-semibold text-[#1A1D26]">Crop Image</h3>
-                            <p className="text-xs text-[#6B7280]">Aspect ratio: {formatAspectRatio()}</p>
-                        </div>
-                    </div>
-                    <button onClick={onCancel} className="p-2 hover:bg-gray-100 rounded-xl transition-colors">
-                        <X className="w-5 h-5 text-[#6B7280]" />
-                    </button>
-                </div>
+    const { theme, isDark } = useTheme();
 
-                {/* Crop Area */}
-                <div className="p-6 bg-gray-50">
-                    <div className="max-h-[400px] overflow-auto flex items-center justify-center">
+    return (
+        <StandardModal
+            isOpen={true}
+            onClose={onCancel}
+            title="Crop Image"
+        >
+            <div className="space-y-6">
+                <div>
+                    <p className={`text-sm ${theme.textMuted} mb-4`}>Aspect ratio: {formatAspectRatio()}</p>
+                    <div className={`relative ${isDark ? 'bg-black/20' : 'bg-gray-50'} rounded-2xl flex items-center justify-center p-4 min-h-[300px] border border-dashed ${theme.border}`}>
                         <ReactCrop
                             crop={crop}
                             onChange={(_, percentCrop) => setCrop(percentCrop)}
@@ -155,30 +147,29 @@ function ImageCropModal({
                                 src={imageSrc}
                                 alt="Crop preview"
                                 onLoad={onImageLoad}
-                                className="max-w-full max-h-[350px] object-contain"
+                                className="max-w-full max-h-[40vh] object-contain"
                                 crossOrigin="anonymous"
                             />
                         </ReactCrop>
                     </div>
                 </div>
 
-                {/* Actions */}
-                <div className="px-6 py-4 border-t border-gray-100 flex gap-3">
+                <div className="flex gap-3">
                     <button
                         onClick={onCancel}
-                        className="flex-1 py-3 rounded-xl border-2 border-gray-100 text-[#6B7280] font-medium hover:bg-gray-50 transition-colors"
+                        className={`flex-1 py-3.5 rounded-xl border ${theme.border} ${theme.buttonSecondary} ${theme.text} font-medium transition-colors`}
                     >
                         Cancel
                     </button>
                     <button
                         onClick={handleCropSave}
-                        className="flex-1 py-3 rounded-xl bg-[#1A1D26] text-white font-semibold hover:bg-[#2A2D36] transition-colors"
+                        className={`flex-1 py-3.5 rounded-xl ${theme.button} ${theme.buttonHover} font-semibold transition-colors`}
                     >
                         Apply Crop
                     </button>
                 </div>
             </div>
-        </div>
+        </StandardModal>
     );
 }
 
@@ -277,6 +268,8 @@ function StepFormModal({
         }
     };
 
+    const { theme, isDark } = useTheme();
+
     return (
         <>
             {/* Crop Modal */}
@@ -292,163 +285,158 @@ function StepFormModal({
                 />
             )}
 
-            <div className="fixed inset-0 bg-[#FAFBFC] flex items-center justify-center z-50 p-4">
+            <div className={`fixed inset-0 min-h-screen ${theme.bgTertiary} flex items-center justify-center p-4 overflow-hidden`}>
                 {/* Background Decorations */}
-                <div className="absolute top-20 left-20 w-72 h-72 bg-gradient-to-br from-amber-100 to-yellow-50 rounded-full blur-3xl opacity-60"></div>
-                <div className="absolute bottom-20 right-20 w-96 h-96 bg-gradient-to-br from-blue-50 to-indigo-100 rounded-full blur-3xl opacity-40"></div>
+                <div className={`absolute top-20 left-20 w-72 h-72 ${isDark ? 'bg-amber-500/10' : 'bg-amber-100'} rounded-full blur-3xl opacity-60`}></div>
+                <div className={`absolute bottom-20 right-20 w-96 h-96 ${isDark ? 'bg-blue-500/10' : 'bg-blue-50'} rounded-full blur-3xl opacity-40`}></div>
 
-                <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-gray-100">
-                    {/* Header */}
-                    <div className="px-8 pt-8 pb-6">
-                        <div className="flex items-center gap-3 mb-4">
-                            <div className="w-12 h-12 bg-[#1A1D26] rounded-xl flex items-center justify-center">
-                                <Sparkles className="w-6 h-6 text-amber-400" />
+                <StandardModal
+                    isOpen={true}
+                    onClose={() => { }} // Wizard shouldn't really close on public page
+                    title={campaignName}
+                >
+                    <div className="space-y-6">
+                        {campaignDescription && (
+                            <p className={`text-sm ${theme.textMuted}`}>{campaignDescription}</p>
+                        )}
+
+                        {/* Progress bar */}
+                        <div>
+                            <div className="flex justify-between text-xs mb-2">
+                                <span className={`font-medium ${theme.textMuted}`}>Step {currentStep + 1} of {fields.length}</span>
+                                <span className={theme.textMuted}>{Math.round(progress)}% complete</span>
                             </div>
-                            <div>
-                                <h2 className="text-xl font-bold text-[#1A1D26]">{campaignName}</h2>
-                                {campaignDescription && (
-                                    <p className="text-sm text-[#6B7280]">{campaignDescription}</p>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Progress bar */}
-                    <div className="px-8 pb-4">
-                        <div className="flex justify-between text-xs text-[#6B7280] mb-2">
-                            <span className="font-medium">Step {currentStep + 1} of {fields.length}</span>
-                            <span>{Math.round(progress)}% complete</span>
-                        </div>
-                        <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-                            <div
-                                className="h-full bg-[#1A1D26] rounded-full transition-all duration-300 ease-out"
-                                style={{ width: `${progress}%` }}
-                            />
-                        </div>
-
-                        {/* Step indicators */}
-                        <div className="flex items-center justify-center gap-2 mt-4">
-                            {fields.map((_, index) => (
+                            <div className={`w-full h-2 ${isDark ? 'bg-white/5' : 'bg-gray-100'} rounded-full overflow-hidden`}>
                                 <div
-                                    key={index}
-                                    className={`w-2 h-2 rounded-full transition-all duration-300 ${index < currentStep ? 'bg-amber-400' :
-                                        index === currentStep ? 'bg-[#1A1D26] w-6' :
-                                            'bg-gray-200'
-                                        }`}
+                                    className={`h-full ${theme.accent} rounded-full transition-all duration-300 ease-out`}
+                                    style={{ width: `${progress}%` }}
                                 />
-                            ))}
-                        </div>
-                    </div>
+                            </div>
 
-                    {/* Form field */}
-                    <div className={`px-8 py-8 min-h-[280px] flex flex-col transition-all duration-150 ${isAnimating ? 'opacity-0 translate-x-4' : 'opacity-100 translate-x-0'}`}>
-                        {currentField && (
-                            <>
-                                <div className="flex items-center gap-3 mb-6">
-                                    <div className="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center text-[#6B7280]">
-                                        {getFieldIcon(currentField.type)}
-                                    </div>
-                                    <div>
-                                        <label className="block text-lg font-semibold text-[#1A1D26]">
-                                            {currentField.fieldName}
-                                        </label>
-                                        <span className="text-sm text-[#9CA3AF] capitalize">{currentField.type} field</span>
-                                    </div>
-                                </div>
-
-                                {(currentField.type === 'text' || currentField.type === 'number') && (
-                                    <input
-                                        type={currentField.type === 'number' ? 'number' : 'text'}
-                                        value={formValues[currentField.fieldName!] || ''}
-                                        onChange={(e) => onInputChange(currentField.fieldName!, e.target.value)}
-                                        className="w-full border-2 border-gray-100 rounded-xl px-5 py-4 text-lg focus:border-[#1A1D26] focus:ring-0 outline-none transition-all bg-gray-50 focus:bg-white"
-                                        placeholder={`Enter your ${currentField.fieldName?.toLowerCase()}`}
-                                        autoFocus
+                            {/* Step indicators */}
+                            <div className="flex items-center justify-center gap-2 mt-4">
+                                {fields.map((_, index) => (
+                                    <div
+                                        key={index}
+                                        className={`w-2 h-2 rounded-full transition-all duration-300 ${index < currentStep ? 'bg-amber-400' :
+                                            index === currentStep ? `${isDark ? 'bg-white' : 'bg-[#1A1D26]'} w-6` :
+                                                isDark ? 'bg-white/10' : 'bg-gray-200'
+                                            }`}
                                     />
-                                )}
+                                ))}
+                            </div>
+                        </div>
 
-                                {currentField.type === 'image' && (
-                                    <div className="flex flex-col items-center justify-center flex-1">
+                        {/* Form field */}
+                        <div className={`min-h-[200px] flex flex-col transition-all duration-150 ${isAnimating ? 'opacity-0 translate-x-4' : 'opacity-100 translate-x-0'}`}>
+                            {currentField && (
+                                <>
+                                    <div className="flex items-center gap-3 mb-6">
+                                        <div className={`w-10 h-10 ${theme.bgSecondary} rounded-xl flex items-center justify-center ${theme.textSecondary}`}>
+                                            {getFieldIcon(currentField.type)}
+                                        </div>
+                                        <div>
+                                            <label className={`block text-lg font-semibold ${theme.text}`}>
+                                                {currentField.fieldName}
+                                            </label>
+                                            <span className={`text-sm ${theme.textMuted} capitalize`}>{currentField.type} field</span>
+                                        </div>
+                                    </div>
+
+                                    {(currentField.type === 'text' || currentField.type === 'number') && (
                                         <input
-                                            ref={fileInputRef}
-                                            type="file"
-                                            accept="image/*"
-                                            onChange={handleFileChange}
-                                            className="hidden"
+                                            type={currentField.type === 'number' ? 'number' : 'text'}
+                                            value={formValues[currentField.fieldName!] || ''}
+                                            onChange={(e) => onInputChange(currentField.fieldName!, e.target.value)}
+                                            className={`w-full border-2 ${theme.border} rounded-xl px-5 py-4 text-lg focus:border-amber-500 focus:ring-0 outline-none transition-all ${theme.input} focus:bg-white dark:focus:bg-black/40`}
+                                            placeholder={`Enter your ${currentField.fieldName?.toLowerCase()}`}
+                                            autoFocus
                                         />
+                                    )}
 
-                                        {formValues[currentField.fieldName!] ? (
-                                            <div className="relative group">
-                                                <img
-                                                    src={formValues[currentField.fieldName!]}
-                                                    alt="Preview"
-                                                    className={`w-40 h-40 object-cover shadow-lg border-4 border-white ${currentField.cropShape === 'circle' ? 'rounded-full' :
-                                                        currentField.borderRadius ? `rounded-[${currentField.borderRadius}%]` : 'rounded-2xl'
-                                                        }`}
-                                                    style={currentField.borderRadius && currentField.cropShape !== 'circle' ? {
-                                                        borderRadius: `${currentField.borderRadius}%`
-                                                    } : undefined}
-                                                />
+                                    {currentField.type === 'image' && (
+                                        <div className="flex flex-col items-center justify-center flex-1">
+                                            <input
+                                                ref={fileInputRef}
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={handleFileChange}
+                                                className="hidden"
+                                            />
+
+                                            {formValues[currentField.fieldName!] ? (
+                                                <div className="relative group">
+                                                    <img
+                                                        src={formValues[currentField.fieldName!]}
+                                                        alt="Preview"
+                                                        className={`w-40 h-40 object-cover shadow-lg border-4 ${isDark ? 'border-gray-800' : 'border-white'} ${currentField.cropShape === 'circle' ? 'rounded-full' :
+                                                            currentField.borderRadius ? `rounded-[${currentField.borderRadius}%]` : 'rounded-2xl'
+                                                            }`}
+                                                        style={currentField.borderRadius && currentField.cropShape !== 'circle' ? {
+                                                            borderRadius: `${currentField.borderRadius}%`
+                                                        } : undefined}
+                                                    />
+                                                    <button
+                                                        onClick={() => fileInputRef.current?.click()}
+                                                        className="absolute inset-0 bg-black/70 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+                                                    >
+                                                        <span className="text-white font-medium">Change Photo</span>
+                                                    </button>
+                                                </div>
+                                            ) : (
                                                 <button
                                                     onClick={() => fileInputRef.current?.click()}
-                                                    className="absolute inset-0 bg-[#1A1D26]/70 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+                                                    className={`w-full border-2 border-dashed ${theme.border} rounded-2xl p-10 hover:border-amber-500 ${theme.bgSecondary} transition-all flex flex-col items-center gap-4`}
                                                 >
-                                                    <span className="text-white font-medium">Change Photo</span>
+                                                    <div className={`w-16 h-16 rounded-2xl ${isDark ? 'bg-white/5' : 'bg-gray-100'} flex items-center justify-center`}>
+                                                        <Image className={`w-8 h-8 ${theme.textMuted}`} />
+                                                    </div>
+                                                    <div className="text-center">
+                                                        <span className={`block ${theme.text} font-semibold mb-1`}>Upload Photo</span>
+                                                        <span className={`text-sm ${theme.textMuted}`}>Click to select an image</span>
+                                                    </div>
                                                 </button>
-                                            </div>
-                                        ) : (
-                                            <button
-                                                onClick={() => fileInputRef.current?.click()}
-                                                className="w-full border-2 border-dashed border-gray-200 rounded-2xl p-10 hover:border-[#1A1D26] hover:bg-gray-50 transition-all flex flex-col items-center gap-4"
-                                            >
-                                                <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center">
-                                                    <Image className="w-8 h-8 text-[#6B7280]" />
-                                                </div>
-                                                <div className="text-center">
-                                                    <span className="block text-[#1A1D26] font-semibold mb-1">Upload Photo</span>
-                                                    <span className="text-sm text-[#9CA3AF]">Click to select an image</span>
-                                                </div>
-                                            </button>
-                                        )}
-                                    </div>
-                                )}
-                            </>
-                        )}
-                    </div>
-
-                    {/* Navigation buttons */}
-                    <div className="px-8 pb-8 flex gap-3">
-                        {currentStep > 0 && (
-                            <button
-                                onClick={handleBack}
-                                className="flex-1 py-4 rounded-xl border-2 border-gray-100 text-[#1A1D26] font-semibold hover:bg-gray-50 transition-all flex items-center justify-center gap-2"
-                            >
-                                <ArrowLeft className="w-5 h-5" />
-                                Back
-                            </button>
-                        )}
-                        <button
-                            onClick={handleNext}
-                            disabled={isCurrentValueEmpty && currentField?.type !== 'image'}
-                            className={`flex-1 py-4 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 ${isCurrentValueEmpty && currentField?.type !== 'image'
-                                ? 'bg-gray-100 text-[#9CA3AF] cursor-not-allowed'
-                                : 'bg-[#1A1D26] text-white hover:bg-[#2A2D36] shadow-lg hover:shadow-xl'
-                                }`}
-                        >
-                            {isLastStep ? (
-                                <>
-                                    Generate Image
-                                    <Sparkles className="w-5 h-5" />
-                                </>
-                            ) : (
-                                <>
-                                    Next
-                                    <ArrowRight className="w-5 h-5" />
+                                            )}
+                                        </div>
+                                    )}
                                 </>
                             )}
-                        </button>
+                        </div>
+
+                        {/* Navigation buttons */}
+                        <div className="flex gap-3">
+                            {currentStep > 0 && (
+                                <button
+                                    onClick={handleBack}
+                                    className={`flex-1 py-4 rounded-xl border-2 ${theme.border} ${theme.text} font-semibold ${theme.buttonSecondary} transition-all flex items-center justify-center gap-2`}
+                                >
+                                    <ArrowLeft className="w-5 h-5" />
+                                    Back
+                                </button>
+                            )}
+                            <button
+                                onClick={handleNext}
+                                disabled={isCurrentValueEmpty && currentField?.type !== 'image'}
+                                className={`flex-1 py-4 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 ${isCurrentValueEmpty && currentField?.type !== 'image'
+                                    ? isDark ? 'bg-white/5 text-gray-600' : 'bg-gray-100 text-gray-400'
+                                    : `${theme.button} ${theme.buttonHover} shadow-lg hover:shadow-xl`
+                                    }`}
+                            >
+                                {isLastStep ? (
+                                    <>
+                                        Generate Image
+                                        <Sparkles className="w-5 h-5" />
+                                    </>
+                                ) : (
+                                    <>
+                                        Next
+                                        <ArrowRight className="w-5 h-5" />
+                                    </>
+                                )}
+                            </button>
+                        </div>
                     </div>
-                </div>
+                </StandardModal>
             </div>
         </>
     );
@@ -519,84 +507,81 @@ function PreviewModal({
         }
     };
 
+    const { theme, isDark } = useTheme();
+
     return (
-        <div className="fixed inset-0 bg-[#FAFBFC] flex items-center justify-center z-50 p-4">
+        <div className={`fixed inset-0 min-h-screen ${theme.bgTertiary} flex items-center justify-center p-4 overflow-hidden`}>
             {/* Background Decorations */}
-            <div className="absolute top-20 right-20 w-72 h-72 bg-gradient-to-br from-emerald-100 to-green-50 rounded-full blur-3xl opacity-60"></div>
-            <div className="absolute bottom-20 left-20 w-96 h-96 bg-gradient-to-br from-amber-50 to-yellow-100 rounded-full blur-3xl opacity-40"></div>
+            <div className={`absolute top-20 right-20 w-72 h-72 ${isDark ? 'bg-emerald-500/10' : 'bg-emerald-100'} rounded-full blur-3xl opacity-60`}></div>
+            <div className={`absolute bottom-20 left-20 w-96 h-96 ${isDark ? 'bg-amber-500/10' : 'bg-amber-100'} rounded-full blur-3xl opacity-40`}></div>
 
-            <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-gray-100">
-                {/* Header */}
-                <div className="px-8 pt-8 pb-4 flex items-center gap-4">
-                    <div className="w-14 h-14 bg-emerald-100 rounded-2xl flex items-center justify-center">
-                        <Check className="w-7 h-7 text-emerald-600" />
+            <StandardModal
+                isOpen={true}
+                onClose={onRestart}
+                title="Your Image is Ready!"
+            >
+                <div className="space-y-6">
+                    {/* Preview */}
+                    <div className={`p-4 rounded-2xl border ${theme.border} ${isDark ? 'bg-black/20' : 'bg-gray-50'}`}>
+                        <div className="aspect-[4/5] relative overflow-hidden rounded-xl">
+                            {isGenerating ? (
+                                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                                    <div className="w-12 h-12 border-4 border-gray-200 border-t-amber-500 rounded-full animate-spin mb-4"></div>
+                                    <p className={`${theme.textMuted} font-medium`}>Creating your image...</p>
+                                </div>
+                            ) : generatedImage ? (
+                                <img
+                                    src={generatedImage}
+                                    alt="Generated"
+                                    className="w-full h-full object-contain"
+                                />
+                            ) : (
+                                <div className="absolute inset-0 flex flex-col items-center justify-center text-[#9CA3AF]">
+                                    <p>Unable to generate image</p>
+                                    <button onClick={onRestart} className="mt-2 text-amber-600 underline">Try again</button>
+                                </div>
+                            )}
+                        </div>
                     </div>
-                    <div>
-                        <h2 className="text-xl font-bold text-[#1A1D26]">Your Image is Ready!</h2>
-                        <p className="text-sm text-[#6B7280]">Download or share your creation</p>
+
+                    {/* Action buttons */}
+                    <div className="space-y-4">
+                        <div className="flex gap-3">
+                            <button
+                                onClick={handleDownload}
+                                disabled={isGenerating || !generatedImage}
+                                className={`flex-1 py-4 rounded-xl ${theme.button} ${theme.buttonHover} text-white font-semibold shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50`}
+                            >
+                                <Download className="w-5 h-5" />
+                                Download
+                            </button>
+                            <button
+                                onClick={handleShare}
+                                disabled={isGenerating || !generatedImage}
+                                className={`py-4 px-5 rounded-xl border-2 ${theme.border} ${theme.text} font-semibold ${theme.buttonSecondary} transition-all disabled:opacity-50`}
+                            >
+                                <Share2 className="w-5 h-5" />
+                            </button>
+                            <button
+                                onClick={handleCopy}
+                                disabled={isGenerating || !generatedImage}
+                                className={`py-4 px-5 rounded-xl border-2 transition-all disabled:opacity-50 ${copied
+                                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-500'
+                                    : `${theme.border} ${theme.text} ${theme.buttonSecondary}`
+                                    }`}
+                            >
+                                {copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
+                            </button>
+                        </div>
+                        <button
+                            onClick={onRestart}
+                            className={`w-full py-3 rounded-xl ${theme.textMuted} font-medium hover:${theme.text} transition-all`}
+                        >
+                            Create Another
+                        </button>
                     </div>
                 </div>
-
-                {/* Preview */}
-                <div className="px-8 py-6">
-                    <div className="aspect-[4/5] relative bg-gray-50 rounded-2xl overflow-hidden border border-gray-100">
-                        {isGenerating ? (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                <div className="w-16 h-16 border-4 border-gray-200 border-t-[#1A1D26] rounded-full animate-spin mb-4"></div>
-                                <p className="text-[#6B7280] font-medium">Creating your image...</p>
-                            </div>
-                        ) : generatedImage ? (
-                            <img
-                                src={generatedImage}
-                                alt="Generated"
-                                className="w-full h-full object-contain"
-                            />
-                        ) : (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center text-[#9CA3AF]">
-                                <p>Unable to generate image</p>
-                                <button onClick={onRestart} className="mt-2 text-[#1A1D26] underline">Try again</button>
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                {/* Action buttons */}
-                <div className="px-8 pb-8">
-                    <div className="flex gap-3 mb-4">
-                        <button
-                            onClick={handleDownload}
-                            disabled={isGenerating || !generatedImage}
-                            className="flex-1 py-4 rounded-xl bg-[#1A1D26] text-white font-semibold hover:bg-[#2A2D36] transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-lg"
-                        >
-                            <Download className="w-5 h-5" />
-                            Download
-                        </button>
-                        <button
-                            onClick={handleShare}
-                            disabled={isGenerating || !generatedImage}
-                            className="py-4 px-5 rounded-xl border-2 border-gray-100 text-[#1A1D26] font-semibold hover:bg-gray-50 transition-all disabled:opacity-50"
-                        >
-                            <Share2 className="w-5 h-5" />
-                        </button>
-                        <button
-                            onClick={handleCopy}
-                            disabled={isGenerating || !generatedImage}
-                            className={`py-4 px-5 rounded-xl border-2 transition-all disabled:opacity-50 ${copied
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-600'
-                                : 'border-gray-100 text-[#1A1D26] hover:bg-gray-50'
-                                }`}
-                        >
-                            {copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
-                        </button>
-                    </div>
-                    <button
-                        onClick={onRestart}
-                        className="w-full py-3 rounded-xl text-[#6B7280] font-medium hover:bg-gray-50 hover:text-[#1A1D26] transition-all"
-                    >
-                        Create Another
-                    </button>
-                </div>
-            </div>
+            </StandardModal>
         </div>
     );
 }
@@ -761,13 +746,15 @@ function PublicPageContent() {
         setShowForm(true);
     };
 
+    const { theme, isDark } = useTheme();
+
     // Loading state
     if (loading) {
         return (
-            <div className="min-h-screen bg-[#FAFBFC] flex items-center justify-center">
+            <div className={`min-h-screen ${theme.bgTertiary} flex items-center justify-center`}>
                 <div className="text-center">
-                    <div className="w-16 h-16 border-4 border-gray-200 border-t-[#1A1D26] rounded-full animate-spin mx-auto mb-6"></div>
-                    <p className="text-[#6B7280] font-medium">Loading campaign...</p>
+                    <div className="w-16 h-16 border-4 border-gray-200 border-t-amber-500 rounded-full animate-spin mx-auto mb-6"></div>
+                    <p className={`${theme.textMuted} font-medium`}>Loading campaign...</p>
                 </div>
             </div>
         );
@@ -776,16 +763,16 @@ function PublicPageContent() {
     // Error state
     if (error) {
         return (
-            <div className="min-h-screen bg-[#FAFBFC] flex items-center justify-center p-4">
-                <div className="absolute top-20 left-20 w-72 h-72 bg-gradient-to-br from-red-100 to-pink-50 rounded-full blur-3xl opacity-60"></div>
-                <div className="relative bg-white rounded-3xl shadow-xl p-10 text-center max-w-md border border-gray-100">
-                    <div className="w-16 h-16 rounded-2xl bg-red-100 flex items-center justify-center mx-auto mb-6">
+            <div className={`min-h-screen ${theme.bgTertiary} flex items-center justify-center p-4`}>
+                <div className={`absolute top-20 left-20 w-72 h-72 ${isDark ? 'bg-red-500/10' : 'bg-red-100'} rounded-full blur-3xl opacity-60`}></div>
+                <div className={`relative ${theme.cardSolid} rounded-3xl shadow-xl p-10 text-center max-w-md border ${theme.border}`}>
+                    <div className="w-16 h-16 rounded-2xl bg-red-100 dark:bg-red-500/20 flex items-center justify-center mx-auto mb-6">
                         <svg className="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                     </div>
-                    <h2 className="text-2xl font-bold text-[#1A1D26] mb-3">Oops!</h2>
-                    <p className="text-[#6B7280]">{error}</p>
+                    <h2 className={`text-2xl font-bold ${theme.text} mb-3`}>Oops!</h2>
+                    <p className={theme.textMuted}>{error}</p>
                 </div>
             </div>
         );
@@ -830,7 +817,7 @@ function PublicPageContent() {
     }
 
     return (
-        <div className="min-h-screen bg-[#FAFBFC]">
+        <div className={`min-h-screen ${theme.bgTertiary}`}>
             {/* Off-screen canvas - always rendered to allow generation */}
             <div
                 ref={canvasContainerRef}

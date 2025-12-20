@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, Suspense, useRef } from "react";
 import SubscriptionGuard from "@/components/auth/SubscriptionGuard";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import dynamic from 'next/dynamic';
@@ -69,6 +69,7 @@ function BuilderContent() {
     const [isShareModalOpen, setIsShareModalOpen] = useState(false);
     const [existingMetadata, setExistingMetadata] = useState<{ name?: string; description?: string; tags?: string[]; visibility?: 'public' | 'private' | 'link' }>({});
     const [savedCampaignId, setSavedCampaignId] = useState<string | null>(null);
+    const fabricCanvasRef = useRef<{ download: () => void } | null>(null);
 
     useEffect(() => {
         const fetchTemplates = async () => {
@@ -152,16 +153,26 @@ function BuilderContent() {
         }
     };
 
-    const handleSaveRequest = (elements: CampaignElement[], width: number, height: number, previewUrl?: string) => {
+    const handleSaveRequest = (elements: CampaignElement[], width: number, height: number, previewUrl?: string, silent?: boolean) => {
         setPendingSaveData({ elements, width, height });
         if (previewUrl) setPreviewUrl(previewUrl);
+
+        // If it's a silent auto-save, we don't open the modal
+        if (silent && campaignId) {
+            // Direct save to firebase without showing modal
+            handleFinalSave(existingMetadata as any, true);
+        } else if (!silent) {
+            setIsMetadataModalOpen(true);
+        }
+    };
+
+    const handleSettingsRequest = () => {
         setIsMetadataModalOpen(true);
     };
 
-    const handleFinalSave = async (metadata: { name: string; description: string; tags: string[]; visibility: 'public' | 'private' | 'link' }) => {
+    const handleFinalSave = async (metadata: { name: string; description: string; tags: string[]; visibility: 'public' | 'private' | 'link' }, isSilent = false) => {
         if (!user || !baseImage || !pendingSaveData) return;
 
-        const toastId = toast.loading("Saving campaign...");
         try {
             const campaignData: Partial<Campaign> = {
                 userId: user.uid,
@@ -179,7 +190,6 @@ function BuilderContent() {
             if (campaignId) {
                 await updateDoc(doc(db, "campaigns", campaignId), campaignData);
                 setSavedCampaignId(campaignId);
-                toast.success("Campaign updated!", { id: toastId });
             } else {
                 campaignData.createdAt = Date.now();
                 const docRef = await addDoc(collection(db, "campaigns"), campaignData);
@@ -187,8 +197,6 @@ function BuilderContent() {
 
                 const newUrl = `/builder?campaignId=${docRef.id}`;
                 window.history.pushState({ ...window.history.state, as: newUrl, url: newUrl }, '', newUrl);
-
-                toast.success("Campaign created!", { id: toastId });
             }
 
             setExistingMetadata({
@@ -198,11 +206,13 @@ function BuilderContent() {
                 visibility: metadata.visibility
             });
 
-            setIsMetadataModalOpen(false);
-            setIsShareModalOpen(true);
+            if (!isSilent) {
+                setIsMetadataModalOpen(false);
+                setIsShareModalOpen(true);
+            }
         } catch (error) {
             console.error("Save failed:", error);
-            toast.error("Failed to save campaign", { id: toastId });
+            toast.error("Failed to save campaign");
         }
     };
 
@@ -213,6 +223,10 @@ function BuilderContent() {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+    };
+
+    const handleExportFromSettings = () => {
+        fabricCanvasRef.current?.download();
     };
 
     if (loading) {
@@ -388,10 +402,12 @@ function BuilderContent() {
                         ) : (
                             <div className="w-full flex items-center justify-center">
                                 <FabricCanvas
+                                    ref={fabricCanvasRef}
                                     baseImageUrl={baseImage}
                                     initialElements={initialElements}
                                     onSave={handleSaveRequest}
                                     onExport={handleExport}
+                                    onSettings={handleSettingsRequest}
                                 />
                             </div>
                         )}
@@ -402,6 +418,7 @@ function BuilderContent() {
                         onClose={() => setIsMetadataModalOpen(false)}
                         onSave={handleFinalSave}
                         initialData={existingMetadata}
+                        onExport={handleExportFromSettings}
                     />
 
                     <ShareCampaignModal

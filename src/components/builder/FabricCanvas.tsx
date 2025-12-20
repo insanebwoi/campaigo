@@ -8,8 +8,9 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import toast from "react-hot-toast";
 import AddElementModal from "./AddElementModal";
-import { Trash2, Undo, Redo, Copy, ClipboardPaste, Type, Crop as CropIcon, X, Grid as GridIcon, ZoomIn, ZoomOut, Maximize, AlignLeft, AlignCenter, AlignRight, Plus, Save, Download, Layers } from "lucide-react";
+import { Trash2, Undo, Redo, Copy, ClipboardPaste, Type, Crop as CropIcon, X, Grid as GridIcon, ZoomIn, ZoomOut, Maximize, AlignLeft, AlignCenter, AlignRight, Plus, Save, Download, Layers, Edit, Square, Circle, Star, Settings } from "lucide-react";
 import LayersPanel from "./LayersPanel";
+import StandardModal from "../common/StandardModal";
 
 import ReactCrop, { type Crop, type PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
@@ -18,16 +19,18 @@ import { getCroppedImg } from '@/lib/cropImage';
 interface FabricCanvasProps {
     baseImageUrl: string;
     initialElements?: CampaignElement[];
-    onSave: (elements: CampaignElement[], width: number, height: number, previewUrl?: string) => void;
+    onSave: (elements: CampaignElement[], width: number, height: number, previewUrl?: string, silent?: boolean) => void;
     onExport: (dataUrl: string) => void;
+    onSettings?: () => void;
     readOnly?: boolean;
+    isAutoSaving?: boolean;
 }
 
 export interface FabricCanvasHandle {
     download: () => void;
 }
 
-const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ baseImageUrl, initialElements = [], onSave, onExport, readOnly = false }, ref) => {
+const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ baseImageUrl, initialElements = [], onSave, onExport, onSettings, readOnly = false }, ref) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const [fabricCanvas, setFabricCanvas] = useState<fabric.Canvas | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -55,6 +58,19 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     }>>([]);
     const [selectedLayerId, setSelectedLayerId] = useState<string | undefined>();
     const [showLayersPanel, setShowLayersPanel] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const [showSaveSuccess, setShowSaveSuccess] = useState(false);
+    const [isMobile, setIsMobile] = useState(false);
+
+    // Check for mobile on mount
+    useEffect(() => {
+        const checkMobile = () => {
+            setIsMobile(window.innerWidth < 768);
+        };
+        checkMobile();
+        window.addEventListener('resize', checkMobile);
+        return () => window.removeEventListener('resize', checkMobile);
+    }, []);
 
     // Helper to load images securely with CORS
     const loadImageSecurely = (url: string): Promise<HTMLImageElement> => {
@@ -189,26 +205,44 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
     const undo = () => {
         if (!fabricCanvas || historyStep <= 0) return;
-        setIsHistoryProcessing(true);
         const prevStep = historyStep - 1;
         const json = history[prevStep];
 
+        // Safety check - ensure json exists before parsing
+        if (!json) {
+            console.warn('No history state found for step:', prevStep);
+            return;
+        }
+
+        setIsHistoryProcessing(true);
         fabricCanvas.loadFromJSON(JSON.parse(json)).then(() => {
             fabricCanvas.renderAll();
             setHistoryStep(prevStep);
+            setIsHistoryProcessing(false);
+        }).catch((err) => {
+            console.error('Failed to load history state:', err);
             setIsHistoryProcessing(false);
         });
     };
 
     const redo = () => {
         if (!fabricCanvas || historyStep >= history.length - 1) return;
-        setIsHistoryProcessing(true);
         const nextStep = historyStep + 1;
         const json = history[nextStep];
 
+        // Safety check - ensure json exists before parsing
+        if (!json) {
+            console.warn('No history state found for step:', nextStep);
+            return;
+        }
+
+        setIsHistoryProcessing(true);
         fabricCanvas.loadFromJSON(JSON.parse(json)).then(() => {
             fabricCanvas.renderAll();
             setHistoryStep(nextStep);
+            setIsHistoryProcessing(false);
+        }).catch((err) => {
+            console.error('Failed to load history state:', err);
             setIsHistoryProcessing(false);
         });
     };
@@ -912,6 +946,9 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             fabricCanvas.add(img);
             fabricCanvas.setActiveObject(img);
             saveHistory(fabricCanvas);
+
+            // Automatically prompt for metadata when image is added if it's a new design
+            setTimeout(() => handleSave(false), 500);
         }).catch(err => {
             console.error("Failed to add image", err);
             toast.error("Failed to add image");
@@ -940,6 +977,9 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             fabricCanvas.bringObjectToFront(img);
             fabricCanvas.setActiveObject(img);
             saveHistory(fabricCanvas);
+
+            // Silent sync
+            setTimeout(() => handleSave(true), 500);
         }).catch(err => {
             console.error("Failed to add sticker", err);
             toast.error("Failed to add sticker");
@@ -984,120 +1024,147 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         }
     };
 
-    const handleSave = () => {
+    const handleSave = (silent = false) => {
         if (!fabricCanvas) return;
-        const objects = fabricCanvas.getObjects();
-        const elements: CampaignElement[] = objects.map((obj, index) => {
-            // @ts-ignore
-            const type = obj.elementType || 'text'; // Default to text if missing
+        if (!silent) setIsSaving(true);
 
-            // Helper to safely get values
-            // @ts-ignore
-            const textValue = obj.text || null;
-            // @ts-ignore
-            const srcValue = obj.getSrc ? obj.getSrc() : null;
-            // @ts-ignore
-            const fontSizeValue = obj.fontSize || 24;
-            // @ts-ignore
-            const colorValue = obj.fill ? (typeof obj.fill === 'string' ? obj.fill : '#000000') : '#000000';
-            // @ts-ignore
-            const fontFamilyValue = obj.fontFamily || 'Roboto';
-            // @ts-ignore
-            const fontWeightValue = obj.fontWeight || 'normal';
-            // @ts-ignore
-            const fontStyleValue = obj.fontStyle || 'normal';
-            // @ts-ignore
-            const fieldNameValue = obj.fieldName || '';
-            // @ts-ignore
-            const fontUrlValue = obj.fontUrl || null;
-            // @ts-ignore
-            const gradientValue = obj.gradient || null;
-
-            // Normalize coordinates if origin is center (like stickers)
-            let x = obj.left || 0;
-            let y = obj.top || 0;
-            if (obj.originX === 'center') {
-                x = x - (obj.width ? obj.width * (obj.scaleX || 1) / 2 : 0);
-            }
-            if (obj.originY === 'center') {
-                y = y - (obj.height ? obj.height * (obj.scaleY || 1) / 2 : 0);
-            }
-
-            const element: any = {
-                id: `el-${Date.now()}-${index}`,
-                type: type as ElementType,
-                x: x,
-                y: y,
-                width: obj.width ? obj.width * (obj.scaleX || 1) : 0,
-                height: obj.height ? obj.height * (obj.scaleY || 1) : 0,
-                rotation: obj.angle || 0,
-                fieldName: fieldNameValue,
-            };
-
-            // Only add optional fields if they exist (or are not null/undefined)
-            // Firestore doesn't like undefined, so we either use null or don't include the key.
-            // Here we will include them if they have meaningful values for the type.
-
-            if (type === 'text' || type === 'number') {
-                element.value = textValue;
-                // Bake scale into font size for viewer consistency
-                element.fontSize = (fontSizeValue || 24) * (obj.scaleY || 1);
-                element.color = colorValue;
-                element.textAlign = (obj as any).textAlign || 'left';
-                // @ts-ignore
-                element.lineHeight = obj.lineHeight || 1.16;
-                element.fontFamily = fontFamilyValue;
-                element.fontWeight = fontWeightValue;
-                element.fontStyle = fontStyleValue;
-                if (fontUrlValue) {
-                    element.fontUrl = fontUrlValue;
-                }
-                if (gradientValue) {
-                    element.gradient = gradientValue;
-                }
-                // Ensure font family etc if needed
-            }
-
-            if (type === 'image' || type === 'sticker') {
-                element.src = srcValue;
-                // @ts-ignore
-                if (obj.cropShape) {
-                    // @ts-ignore
-                    element.cropShape = obj.cropShape;
-                }
-                // @ts-ignore
-                if (obj.borderRadius) {
-                    // @ts-ignore
-                    element.borderRadius = obj.borderRadius;
-                }
-            }
-
-            return element as CampaignElement;
-        });
-
-        // Generate Preview
-        let previewUrl: string | undefined;
-        const zoom = fabricCanvas.getZoom(); // Declare zoom here as it's used outside the try block
         try {
-            previewUrl = fabricCanvas.toDataURL({
-                format: 'png',
-                quality: 0.8,
-                multiplier: 0.5 / zoom // Adjust multiplier to account for zoom
+            const objects = fabricCanvas.getObjects();
+            const elements: CampaignElement[] = objects.map((obj, index) => {
+                // @ts-ignore
+                const type = obj.elementType || 'text'; // Default to text if missing
+
+                // Helper to safely get values
+                // @ts-ignore
+                const textValue = obj.text || null;
+                // @ts-ignore
+                const srcValue = obj.getSrc ? obj.getSrc() : null;
+                // @ts-ignore
+                const fontSizeValue = obj.fontSize || 24;
+                // @ts-ignore
+                const colorValue = obj.fill ? (typeof obj.fill === 'string' ? obj.fill : '#000000') : '#000000';
+                // @ts-ignore
+                const fontFamilyValue = obj.fontFamily || 'Roboto';
+                // @ts-ignore
+                const fontWeightValue = obj.fontWeight || 'normal';
+                // @ts-ignore
+                const fontStyleValue = obj.fontStyle || 'normal';
+                // @ts-ignore
+                const fieldNameValue = obj.fieldName || '';
+                // @ts-ignore
+                const fontUrlValue = obj.fontUrl || null;
+                // @ts-ignore
+                const gradientValue = obj.gradient || null;
+
+                // Normalize coordinates if origin is center (like stickers)
+                let x = obj.left || 0;
+                let y = obj.top || 0;
+                if (obj.originX === 'center') {
+                    x = x - (obj.width ? obj.width * (obj.scaleX || 1) / 2 : 0);
+                }
+                if (obj.originY === 'center') {
+                    y = y - (obj.height ? obj.height * (obj.scaleY || 1) / 2 : 0);
+                }
+
+                const element: any = {
+                    id: `el-${Date.now()}-${index}`,
+                    type: type as ElementType,
+                    x: x,
+                    y: y,
+                    width: obj.width ? obj.width * (obj.scaleX || 1) : 0,
+                    height: obj.height ? obj.height * (obj.scaleY || 1) : 0,
+                    rotation: obj.angle || 0,
+                    fieldName: fieldNameValue,
+                };
+
+                if (type === 'text' || type === 'number') {
+                    element.value = textValue;
+                    element.fontSize = (fontSizeValue || 24) * (obj.scaleY || 1);
+                    element.color = colorValue;
+                    element.textAlign = (obj as any).textAlign || 'left';
+                    // @ts-ignore
+                    element.lineHeight = obj.lineHeight || 1.16;
+                    element.fontFamily = fontFamilyValue;
+                    element.fontWeight = fontWeightValue;
+                    element.fontStyle = fontStyleValue;
+                    if (fontUrlValue) element.fontUrl = fontUrlValue;
+                    if (gradientValue) element.gradient = gradientValue;
+                }
+
+                if (type === 'image' || type === 'sticker') {
+                    element.src = srcValue;
+                    // @ts-ignore
+                    if (obj.cropShape) element.cropShape = obj.cropShape;
+                    // @ts-ignore
+                    if (obj.borderRadius) element.borderRadius = obj.borderRadius;
+                }
+
+                return element as CampaignElement;
             });
-        } catch (error) {
-            console.error("Failed to generate preview image (tainted canvas):", error);
-            toast.error("Could not generate preview image due to security settings. Campaign will still be saved.");
+
+            // Generate Preview
+            let previewUrl: string | undefined;
+            const zoom = fabricCanvas.getZoom();
+
+            // Only generate preview if not silent OR every 5th auto-save to save performance
+            if (!silent || (historyStep % 5 === 0)) {
+                try {
+                    previewUrl = fabricCanvas.toDataURL({
+                        format: 'png',
+                        quality: 0.8,
+                        multiplier: 0.5 / zoom
+                    });
+                } catch (error) {
+                    console.error("Preview failed:", error);
+                }
+            }
+
+            const sanitizedElements = JSON.parse(JSON.stringify(elements));
+            const logicalWidth = (fabricCanvas.width || 800) / zoom;
+            const logicalHeight = (fabricCanvas.height || 600) / zoom;
+
+            onSave(sanitizedElements, logicalWidth, logicalHeight, previewUrl, silent);
+
+            if (!silent) {
+                // Show inline success animation instead of toast
+                setShowSaveSuccess(true);
+                setTimeout(() => setShowSaveSuccess(false), 2000);
+                setIsSaving(false);
+            }
+        } catch (err) {
+            console.error("Save failed:", err);
+            if (!silent) {
+                toast.error("Failed to save changes");
+                setIsSaving(false);
+            }
         }
-
-        // Double check for any undefined values in the whole array structure just in case
-        const sanitizedElements = JSON.parse(JSON.stringify(elements));
-
-        // Pass logical dimensions (unzoomed)
-        const logicalWidth = (fabricCanvas.width || 800) / zoom;
-        const logicalHeight = (fabricCanvas.height || 600) / zoom;
-
-        onSave(sanitizedElements, logicalWidth, logicalHeight, previewUrl);
     };
+
+    // Ref to track last saved state to avoid redundant saves
+    const lastSavedStateRef = useRef<string>("");
+
+    // Auto-save Effect
+    useEffect(() => {
+        if (!fabricCanvas || readOnly) return;
+
+        const timer = setTimeout(() => {
+            const objects = fabricCanvas.getObjects();
+            const stateStr = JSON.stringify(objects.map(o => ({
+                left: o.left,
+                top: o.top,
+                scaleX: o.scaleX,
+                // @ts-ignore
+                text: o.text
+            })));
+
+            if (stateStr !== lastSavedStateRef.current) {
+                lastSavedStateRef.current = stateStr;
+                handleSave(true);
+            }
+        }, 2000); // 2 seconds debounce
+
+        return () => clearTimeout(timer);
+    }, [historyStep, fabricCanvas, readOnly]);
 
     const handleExport = () => {
         if (!fabricCanvas) return;
@@ -1209,9 +1276,10 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         saveHistory(fabricCanvas);
     };
 
-    // Crop Modal State
-    const [isCropModalOpen, setIsCropModalOpen] = useState(false);
-    const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
+    // Image Edit Modal State
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+    const [editImageSrc, setEditImageSrc] = useState<string | null>(null);
+    const [editFieldName, setEditFieldName] = useState("");
     const [crop, setCrop] = useState<Crop>({
         unit: '%',
         width: 90,
@@ -1284,21 +1352,43 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         fabricCanvas.renderAll();
     };
 
-    const handleCropClick = () => {
+    const handleEditClick = () => {
         if (!selectedObject || selectedObject.type !== 'image') return;
         // @ts-ignore
         const src = selectedObject.getSrc();
-        setCropImageSrc(src);
-        setIsCropModalOpen(true);
+        // @ts-ignore
+        setEditImageSrc(src);
+        // @ts-ignore
+        setEditFieldName(selectedObject.fieldName || "");
+        setIsEditModalOpen(true);
         setAspect(undefined); // Reset to free crop
         setZoom(1); // Reset zoom
         setCropShape('rectangle'); // Reset to rectangle
         setBorderRadius(0); // Reset border radius
     };
 
-    const handleCropSave = async () => {
-        if (!cropImageSrc || !selectedObject || !imgRef.current) {
-            console.error("Missing required data for crop", { cropImageSrc, selectedObject, imgRef: imgRef.current });
+    const handleImageReplace = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                setEditImageSrc(event.target?.result as string);
+                // Reset crop when image changes
+                setCrop({
+                    unit: '%',
+                    x: 10,
+                    y: 10,
+                    width: 80,
+                    height: 80
+                });
+            };
+            reader.readAsDataURL(file);
+        }
+    };
+
+    const handleEditSave = async () => {
+        if (!editImageSrc || !selectedObject || !imgRef.current) {
+            console.error("Missing required data for edit", { editImageSrc, selectedObject, imgRef: imgRef.current });
             return;
         }
 
@@ -1337,7 +1427,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
             console.log("Cropping with:", naturalCrop);
 
-            const croppedBlob = await getCroppedImg(cropImageSrc, naturalCrop, cropShape, borderRadius);
+            const croppedBlob = await getCroppedImg(editImageSrc, naturalCrop, cropShape, borderRadius);
 
             // Determine file type based on shape
             const fileType = (cropShape !== 'rectangle' || borderRadius > 0) ? 'image/png' : 'image/jpeg';
@@ -1368,10 +1458,10 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     scaleY: originalScaleY,
                 });
 
-                // @ts-ignore - Copy custom properties
+                // @ts-ignore
                 newImg.elementType = selectedObject.elementType;
                 // @ts-ignore
-                newImg.fieldName = selectedObject.fieldName;
+                newImg.fieldName = editFieldName;
                 // @ts-ignore - Store crop shape information
                 newImg.cropShape = cropShape;
                 // @ts-ignore
@@ -1386,8 +1476,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                 // Update selectedObject reference
                 setSelectedObject(newImg);
 
-                toast.success("Cropped!");
-                setIsCropModalOpen(false);
+                toast.success("Updated!");
+                setIsEditModalOpen(false);
 
                 // Upload in background
                 const croppedFile = new File([croppedBlob], `cropped-${Date.now()}.${fileExt}`, { type: fileType });
@@ -1583,23 +1673,186 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         fabricCanvas.renderAll();
     };
 
-    // Calculate toolbar position - Removed as we calculate it on click now
+    // Auto zoom to fit on mount or when canvas is ready
+    useEffect(() => {
+        if (fabricCanvas) {
+            // Short delay to ensure container dimensions are stable
+            setTimeout(() => {
+                handleZoomToFit();
+            }, 300);
+        }
+    }, [fabricCanvas]);
+
+    // Mobile: Show Desktop Only message
+    if (isMobile) {
+        return (
+            <div className="flex flex-col items-center justify-center min-h-[400px] p-6 text-center">
+                <div className={`${theme.cardSolid} rounded-3xl border ${theme.border} p-8 max-w-sm mx-auto shadow-xl`}>
+                    <div className={`w-20 h-20 mx-auto mb-6 rounded-2xl ${isDark ? 'bg-amber-500/10' : 'bg-amber-50'} flex items-center justify-center`}>
+                        <Layers className="w-10 h-10 text-amber-500" />
+                    </div>
+                    <h2 className={`text-xl font-bold ${theme.text} mb-3`}>
+                        Desktop Only
+                    </h2>
+                    <p className={`${theme.textSecondary} mb-6 text-sm leading-relaxed`}>
+                        The Campaign Builder is optimized for desktop screens. Please open this page on a computer for the best experience.
+                    </p>
+                    <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full ${isDark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-emerald-50 text-emerald-600'} text-xs font-semibold`}>
+                        <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                        Stay tuned for mobile version!
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
-        <div className="flex flex-col md:flex-row gap-4 relative w-full max-w-6xl mx-auto">
-            {/* Left Sidebar - Elements Panel (Bottom on mobile, Left on desktop) */}
-            <div className={`w-full md:w-56 flex-shrink-0 ${theme.cardSolid} rounded-2xl border ${theme.border} p-4 h-fit order-2 md:order-1`}>
-                <h3 className={`hidden md:flex text-sm font-semibold ${theme.text} mb-4 items-center gap-2`}>
-                    <Layers className="w-4 h-4" />
-                    Elements
-                </h3>
+        <div className="flex flex-col md:flex-row gap-4 relative w-full max-w-6xl mx-auto p-2">
+            {/* Mobile Bottom Toolbar - Compact utility tools */}
+            <div className="md:hidden w-full flex flex-col gap-1 order-last">
+                {/* Utility Operations Row (Zoom, Save, Export) */}
+                <div className="grid grid-cols-5 gap-1.5 p-1.5 bg-black/5 dark:bg-white/5 rounded-xl border border-gray-100 dark:border-white/5">
+                    <button
+                        onClick={toggleGrid}
+                        className={`p-1.5 ${showGrid ? (isDark ? 'bg-white/10 text-white' : 'bg-blue-50 text-blue-600') : `${theme.buttonSecondary} ${theme.textSecondary}`} border ${theme.border} rounded-lg transition flex items-center justify-center`}
+                        title="Toggle Grid"
+                    >
+                        <GridIcon className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                        onClick={handleZoomOut}
+                        className={`p-1.5 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition flex items-center justify-center`}
+                        title="Zoom Out"
+                    >
+                        <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                        onClick={handleZoomIn}
+                        className={`p-1.5 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition flex items-center justify-center`}
+                        title="Zoom In"
+                    >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                        onClick={handleZoomToFit}
+                        className={`p-1.5 ${theme.buttonSecondary} border ${theme.border} ${theme.textSecondary} rounded-lg transition flex items-center justify-center`}
+                        title="Fit to View"
+                    >
+                        <Maximize className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                        onClick={() => onSettings?.()}
+                        className={`p-1.5 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition flex items-center justify-center`}
+                        title="Settings"
+                    >
+                        <Settings className="w-3.5 h-3.5" />
+                    </button>
+                </div>
+            </div>
+
+            {/* Mobile Floating Top Bar (Add, Layers, Undo/Redo, Copy/Paste) - Like Canva */}
+            <div className="md:hidden fixed top-[84px] left-0 right-0 z-40 px-2 py-1.5">
+                <div className="grid grid-cols-6 gap-1.5 p-1.5 bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl rounded-xl border border-gray-200 dark:border-white/10 shadow-lg">
+                    <button
+                        onClick={() => setIsModalOpen(true)}
+                        className={`p-2 ${theme.button} ${theme.buttonHover} rounded-lg transition shadow-sm flex items-center justify-center`}
+                        title="Add Element"
+                    >
+                        <Plus className="w-4 h-4" />
+                    </button>
+
+                    <button
+                        onClick={() => setShowLayersPanel(!showLayersPanel)}
+                        className={`p-2 ${showLayersPanel ? (isDark ? 'bg-white/10 text-white' : 'bg-amber-50 text-amber-700') : `${theme.buttonSecondary} ${theme.textSecondary}`} border ${theme.border} rounded-lg transition flex items-center justify-center relative`}
+                        title="Layers"
+                    >
+                        <Layers className="w-4 h-4" />
+                        {layersList.length > 0 && (
+                            <span className="absolute -top-1 -right-1 w-4 h-4 bg-amber-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                                {layersList.length}
+                            </span>
+                        )}
+                    </button>
+
+                    <button
+                        onClick={undo}
+                        disabled={historyStep <= 0}
+                        className={`p-2 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition disabled:opacity-30 flex items-center justify-center`}
+                        title="Undo"
+                    >
+                        <Undo className="w-4 h-4" />
+                    </button>
+
+                    <button
+                        onClick={redo}
+                        disabled={historyStep >= history.length - 1}
+                        className={`p-2 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition disabled:opacity-30 flex items-center justify-center`}
+                        title="Redo"
+                    >
+                        <Redo className="w-4 h-4" />
+                    </button>
+
+                    <button
+                        onClick={copy}
+                        className={`p-2 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition flex items-center justify-center`}
+                        title="Copy"
+                    >
+                        <Copy className="w-4 h-4" />
+                    </button>
+
+                    <button
+                        onClick={paste}
+                        disabled={!clipboard}
+                        className={`p-2 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition disabled:opacity-30 flex items-center justify-center`}
+                        title="Paste"
+                    >
+                        <ClipboardPaste className="w-4 h-4" />
+                    </button>
+                </div>
+            </div>
+
+            {/* Left Sidebar - Elements Panel (Desktop only sidebar) */}
+            <div className={`hidden md:flex w-56 flex-shrink-0 ${theme.cardSolid} rounded-2xl border ${theme.border} p-4 h-fit md:flex-col`}>
+                <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2">
+                        <h3 className={`flex text-sm font-semibold ${theme.text} items-center gap-2`}>
+                            <Layers className="w-4 h-4" />
+                            Elements
+                        </h3>
+                        {/* Success Animation Badge */}
+                        {showSaveSuccess && (
+                            <div className="animate-in fade-in slide-in-from-left-2 duration-300">
+                                <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-500/20 text-emerald-500 rounded-full">
+                                    Saved!
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                    <div className={`p-1.5 rounded-lg transition-all ${isSaving ? 'bg-amber-500/10' : showSaveSuccess ? 'bg-emerald-500/10' : 'bg-gray-500/10'}`}>
+                        {isSaving ? (
+                            <Save className="w-3.5 h-3.5 text-amber-500 animate-spin" />
+                        ) : showSaveSuccess ? (
+                            <div className="relative">
+                                <Save className="w-3.5 h-3.5 text-emerald-500" />
+                                <div className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-emerald-500 rounded-full animate-ping opacity-75"></div>
+                                <div className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-emerald-500 rounded-full"></div>
+                            </div>
+                        ) : (
+                            <Save className={`w-3.5 h-3.5 ${theme.textMuted}`} />
+                        )}
+                    </div>
+                </div>
                 {/* Desktop Layout - Full with labels */}
                 <div className="hidden md:block space-y-2">
                     <button
                         onClick={() => setIsModalOpen(true)}
-                        className={`w-full flex items-center gap-3 px-4 py-3 ${theme.button} ${theme.buttonHover} rounded-xl font-medium transition shadow-sm`}
+                        className={`w-full flex items-center gap-3 px-4 py-2.5 ${theme.button} ${theme.buttonHover} rounded-xl font-medium transition shadow-sm text-sm`}
                     >
-                        <Plus className="w-5 h-5" />
+                        <Plus className="w-4 h-4" />
                         Add Element
                     </button>
 
@@ -1694,15 +1947,15 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     {/* Actions */}
                     <div className="space-y-2">
                         <button
-                            onClick={handleSave}
-                            className={`w-full flex items-center gap-3 px-4 py-3 ${theme.button} ${theme.buttonHover} rounded-xl font-medium transition shadow-sm`}
+                            onClick={() => onSettings?.()}
+                            className={`w-full flex items-center gap-3 px-4 py-3 ${isDark ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' : 'bg-amber-600 border-amber-700 text-white'} border rounded-xl transition hover:opacity-90 text-sm font-bold shadow-lg`}
                         >
-                            <Save className="w-4 h-4" />
-                            Save Campaign
+                            <Settings className="w-5 h-5" />
+                            Campaign Settings
                         </button>
                         <button
                             onClick={handleExport}
-                            className={`w-full flex items-center gap-3 px-4 py-3 ${isDark ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30' : 'bg-emerald-600 text-white hover:bg-emerald-700'} rounded-xl font-medium transition`}
+                            className={`w-full flex items-center gap-3 px-4 py-2.5 ${isDark ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30' : 'bg-emerald-600 text-white hover:bg-emerald-700'} rounded-xl font-medium transition text-sm`}
                         >
                             <Download className="w-4 h-4" />
                             Export PNG
@@ -1716,120 +1969,11 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                         </button>
                     </div>
                 </div>
-
-                {/* Mobile Layout - Compact icon grid (2 rows max) */}
-                <div className="md:hidden grid grid-cols-6 gap-2">
-                    {/* Row 1: Main actions */}
-                    <button
-                        onClick={() => setIsModalOpen(true)}
-                        className={`p-3 ${theme.button} ${theme.buttonHover} rounded-lg transition shadow-sm flex items-center justify-center`}
-                        title="Add Element"
-                    >
-                        <Plus className="w-5 h-5" />
-                    </button>
-
-                    <button
-                        onClick={() => setShowLayersPanel(!showLayersPanel)}
-                        className={`p-3 ${showLayersPanel ? (isDark ? 'bg-white/10 text-white' : 'bg-amber-50 text-amber-700') : `${theme.buttonSecondary} ${theme.textSecondary}`} border ${theme.border} rounded-lg transition flex items-center justify-center relative`}
-                        title="Layers"
-                    >
-                        <Layers className="w-5 h-5" />
-                        {layersList.length > 0 && (
-                            <span className="absolute -top-1 -right-1 w-4 h-4 bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                                {layersList.length}
-                            </span>
-                        )}
-                    </button>
-
-                    <button
-                        onClick={undo}
-                        disabled={historyStep <= 0}
-                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition disabled:opacity-30 flex items-center justify-center`}
-                        title="Undo"
-                    >
-                        <Undo className="w-5 h-5" />
-                    </button>
-
-                    <button
-                        onClick={redo}
-                        disabled={historyStep >= history.length - 1}
-                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition disabled:opacity-30 flex items-center justify-center`}
-                        title="Redo"
-                    >
-                        <Redo className="w-5 h-5" />
-                    </button>
-
-                    <button
-                        onClick={copy}
-                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition flex items-center justify-center`}
-                        title="Copy"
-                    >
-                        <Copy className="w-5 h-5" />
-                    </button>
-
-                    <button
-                        onClick={paste}
-                        disabled={!clipboard}
-                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition disabled:opacity-30 flex items-center justify-center`}
-                        title="Paste"
-                    >
-                        <ClipboardPaste className="w-5 h-5" />
-                    </button>
-
-                    {/* Row 2: View and zoom controls */}
-                    <button
-                        onClick={toggleGrid}
-                        className={`p-3 ${showGrid ? (isDark ? 'bg-white/10 text-white' : 'bg-blue-50 text-blue-600') : `${theme.buttonSecondary} ${theme.textSecondary}`} border ${theme.border} rounded-lg transition flex items-center justify-center`}
-                        title="Toggle Grid"
-                    >
-                        <GridIcon className="w-5 h-5" />
-                    </button>
-
-                    <button
-                        onClick={handleZoomOut}
-                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition flex items-center justify-center`}
-                        title="Zoom Out"
-                    >
-                        <ZoomOut className="w-5 h-5" />
-                    </button>
-
-                    <button
-                        onClick={handleZoomIn}
-                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition flex items-center justify-center`}
-                        title="Zoom In"
-                    >
-                        <ZoomIn className="w-5 h-5" />
-                    </button>
-
-                    <button
-                        onClick={handleZoomToFit}
-                        className={`p-3 ${theme.buttonSecondary} border ${theme.border} ${theme.textSecondary} rounded-lg transition flex items-center justify-center`}
-                        title="Fit to View"
-                    >
-                        <Maximize className="w-5 h-5" />
-                    </button>
-
-                    <button
-                        onClick={handleSave}
-                        className={`p-3 ${theme.button} ${theme.buttonHover} rounded-lg transition shadow-sm flex items-center justify-center`}
-                        title="Save"
-                    >
-                        <Save className="w-5 h-5" />
-                    </button>
-
-                    <button
-                        onClick={handleExport}
-                        className={`p-3 ${isDark ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30' : 'bg-emerald-600 text-white hover:bg-emerald-700'} rounded-lg transition flex items-center justify-center`}
-                        title="Export"
-                    >
-                        <Download className="w-5 h-5" />
-                    </button>
-                </div>
             </div>
 
-            {/* Canvas Area (Top on mobile, Right on desktop) */}
-            <div className="flex-1 relative order-1 md:order-2">
-                <div className={`${theme.cardSolid} rounded-2xl border ${theme.border} p-6 flex items-center justify-center min-h-[500px]`}>
+            {/* Canvas Area (order-first on mobile to be above toolbar) */}
+            <div className="flex-1 relative order-first md:order-2">
+                <div className={`${theme.cardSolid} rounded-2xl border ${theme.border} p-2 md:p-6 flex items-center justify-center min-h-[350px] md:min-h-[500px]`}>
                     <div
                         ref={containerRef}
                         className={`border ${theme.border} shadow-xl rounded-lg ${isDark ? 'bg-gray-900' : 'bg-white'} inline-block overflow-hidden`}
@@ -1917,12 +2061,12 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                             {/* @ts-ignore */}
                             {selectedObject.type === 'image' && (
                                 <button
-                                    onClick={handleCropClick}
+                                    onClick={handleEditClick}
                                     className="p-2 hover:bg-gray-100 rounded text-gray-900 flex items-center gap-2 text-sm font-medium"
-                                    title="Crop Image"
+                                    title="Edit Image"
                                 >
-                                    <CropIcon className="w-4 h-4" />
-                                    Crop
+                                    <Edit className="w-4 h-4" />
+                                    Edit
                                 </button>
                             )}
 
@@ -1937,157 +2081,161 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     )}
                 </div>
 
-                {/* Crop Modal for Existing Images */}
-                {isCropModalOpen && cropImageSrc && (
-                    <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4 overflow-y-auto">
-                        <div className="bg-white rounded-xl w-full max-w-2xl my-8 flex flex-col shadow-2xl">
-                            <div className="p-4 border-b flex justify-between items-center sticky top-0 bg-white z-20 rounded-t-xl">
-                                <h3 className="font-bold text-lg">Crop Image</h3>
-                                <button onClick={() => setIsCropModalOpen(false)} className="text-gray-500 hover:text-gray-700">
-                                    <X className="w-6 h-6" />
-                                </button>
-                            </div>
+                {/* Edit Modal for Existing Images */}
+                <StandardModal
+                    isOpen={isEditModalOpen}
+                    onClose={() => setIsEditModalOpen(false)}
+                    title="Edit Image"
+                >
+                    <div className="space-y-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {/* Left Side: Field Properties */}
+                            <div className="space-y-4">
+                                <div>
+                                    <label className={`block text-sm font-medium ${theme.text} mb-1`}>Field Name / Label</label>
+                                    <input
+                                        type="text"
+                                        value={editFieldName}
+                                        onChange={(e) => setEditFieldName(e.target.value)}
+                                        className={`w-full border ${theme.border} ${theme.input} rounded-xl px-4 py-2.5 ${theme.inputFocus} outline-none transition`}
+                                        placeholder="e.g. Profile Image"
+                                    />
+                                </div>
 
-                            <div className="relative bg-gray-900 flex items-center justify-center p-4 min-h-[300px]">
-                                <div style={{ transform: `scale(${zoom})`, transformOrigin: 'center', transition: 'transform 0.1s', minWidth: 'min-content', minHeight: 'min-content' }}>
-                                    <div className="relative">
-                                        <ReactCrop
-                                            crop={crop}
-                                            onChange={(_, percentCrop) => setCrop(percentCrop)}
-                                            onComplete={(c) => setCompletedCrop(c)}
-                                            aspect={aspect}
-                                        >
-                                            <img
-                                                ref={imgRef}
-                                                src={cropImageSrc}
-                                                alt="Crop me"
-                                                className="max-h-[70vh] object-contain"
-                                                crossOrigin="anonymous"
-                                                style={{ maxWidth: '100%' }}
+                                <div>
+                                    <label className={`block text-sm font-medium ${theme.text} mb-1`}>Replace Image</label>
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handleImageReplace}
+                                        className={`w-full border ${theme.border} ${theme.card} rounded-xl px-4 py-2 text-sm cursor-pointer file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold ${isDark ? 'file:bg-amber-500/20 file:text-amber-400' : 'file:bg-amber-50 file:text-amber-700'}`}
+                                    />
+                                </div>
+
+                                {/* Crop Controls moved here for better organization on large screens */}
+                                <div className="space-y-4 pt-2">
+                                    {/* Shape Selection */}
+                                    <div className="flex flex-col gap-2">
+                                        <span className={`text-sm font-medium ${theme.text}`}>Crop Shape:</span>
+                                        <div className="flex gap-2">
+                                            {[
+                                                { label: 'Rect', value: 'rectangle' as const, icon: Square },
+                                                { label: 'Circle', value: 'circle' as const, icon: Circle },
+                                                { label: 'Star', value: 'star' as const, icon: Star },
+                                            ].map((shape) => (
+                                                <button
+                                                    key={shape.value}
+                                                    onClick={() => setCropShape(shape.value)}
+                                                    className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm font-medium border transition ${cropShape === shape.value
+                                                        ? isDark ? 'bg-amber-500/20 border-amber-500/50 text-amber-400' : 'bg-amber-50 border-amber-500 text-amber-700'
+                                                        : `${theme.card} ${theme.border} ${theme.textSecondary} hover:${theme.bgSecondary}`
+                                                        }`}
+                                                >
+                                                    <shape.icon className="w-4 h-4" />
+                                                    {shape.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* Border Radius Control */}
+                                    {cropShape === 'rectangle' && (
+                                        <div className="flex flex-col gap-2">
+                                            <div className="flex justify-between items-center">
+                                                <span className={`text-sm font-medium ${theme.text}`}>Border Radius:</span>
+                                                <span className={`text-xs ${theme.textMuted}`}>{borderRadius}%</span>
+                                            </div>
+                                            <input
+                                                type="range"
+                                                min="0"
+                                                max="50"
+                                                value={borderRadius}
+                                                onChange={(e) => setBorderRadius(parseInt(e.target.value))}
+                                                className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-amber-500"
                                             />
-                                        </ReactCrop>
+                                        </div>
+                                    )}
 
-                                        {/* Shape Preview Overlay */}
-                                        {completedCrop && imgRef.current && cropShape !== 'rectangle' && (
-                                            <svg
-                                                style={{
-                                                    position: 'absolute',
-                                                    left: `${completedCrop.x}px`,
-                                                    top: `${completedCrop.y}px`,
-                                                    width: `${completedCrop.width}px`,
-                                                    height: `${completedCrop.height}px`,
-                                                    pointerEvents: 'none',
-                                                    zIndex: 10
-                                                }}
-                                            >
-                                                <defs>
-                                                    <mask id="shapeMask">
-                                                        <rect width="100%" height="100%" fill="white" />
-                                                        {cropShape === 'circle' && (
-                                                            <circle
-                                                                cx={completedCrop.width / 2}
-                                                                cy={completedCrop.height / 2}
-                                                                r={Math.min(completedCrop.width, completedCrop.height) / 2}
-                                                                fill="black"
-                                                            />
-                                                        )}
-                                                        {cropShape === 'star' && (() => {
-                                                            const centerX = completedCrop.width / 2;
-                                                            const centerY = completedCrop.height / 2;
-                                                            const outerRadius = Math.min(completedCrop.width, completedCrop.height) / 2;
-                                                            const innerRadius = outerRadius * 0.5;
-                                                            const points = 5;
-                                                            let pathData = '';
-                                                            for (let i = 0; i < points * 2; i++) {
-                                                                const radius = i % 2 === 0 ? outerRadius : innerRadius;
-                                                                const angle = (i * Math.PI) / points - Math.PI / 2;
-                                                                const x = centerX + radius * Math.cos(angle);
-                                                                const y = centerY + radius * Math.sin(angle);
-                                                                pathData += `${i === 0 ? 'M' : 'L'} ${x} ${y} `;
-                                                            }
-                                                            pathData += 'Z';
-                                                            return <path d={pathData} fill="black" />;
-                                                        })()}
-                                                    </mask>
-                                                </defs>
-                                                <rect
-                                                    width="100%"
-                                                    height="100%"
-                                                    fill="rgba(0, 0, 0, 0.5)"
-                                                    mask="url(#shapeMask)"
-                                                />
-                                                {cropShape === 'circle' && (
-                                                    <circle
-                                                        cx={completedCrop.width / 2}
-                                                        cy={completedCrop.height / 2}
-                                                        r={Math.min(completedCrop.width, completedCrop.height) / 2}
-                                                        fill="none"
-                                                        stroke="#3b82f6"
-                                                        strokeWidth="2"
-                                                        strokeDasharray="5,5"
-                                                    />
-                                                )}
-                                                {cropShape === 'star' && (() => {
-                                                    const centerX = completedCrop.width / 2;
-                                                    const centerY = completedCrop.height / 2;
-                                                    const outerRadius = Math.min(completedCrop.width, completedCrop.height) / 2;
-                                                    const innerRadius = outerRadius * 0.5;
-                                                    const points = 5;
-                                                    let pathData = '';
-                                                    for (let i = 0; i < points * 2; i++) {
-                                                        const radius = i % 2 === 0 ? outerRadius : innerRadius;
-                                                        const angle = (i * Math.PI) / points - Math.PI / 2;
-                                                        const x = centerX + radius * Math.cos(angle);
-                                                        const y = centerY + radius * Math.sin(angle);
-                                                        pathData += `${i === 0 ? 'M' : 'L'} ${x} ${y} `;
-                                                    }
-                                                    pathData += 'Z';
-                                                    return (
-                                                        <path
-                                                            d={pathData}
-                                                            fill="none"
-                                                            stroke="#3b82f6"
-                                                            strokeWidth="2"
-                                                            strokeDasharray="5,5"
-                                                        />
-                                                    );
-                                                })()}
-                                            </svg>
-                                        )}
-
-                                        {/* Border Radius Preview for Rectangle */}
-                                        {completedCrop && imgRef.current && cropShape === 'rectangle' && borderRadius > 0 && (
-                                            <svg
-                                                style={{
-                                                    position: 'absolute',
-                                                    left: `${completedCrop.x}px`,
-                                                    top: `${completedCrop.y}px`,
-                                                    width: `${completedCrop.width}px`,
-                                                    height: `${completedCrop.height}px`,
-                                                    pointerEvents: 'none',
-                                                    zIndex: 10
-                                                }}
-                                            >
-                                                <rect
-                                                    width="100%"
-                                                    height="100%"
-                                                    rx={`${borderRadius}%`}
-                                                    ry={`${borderRadius}%`}
-                                                    fill="none"
-                                                    stroke="#3b82f6"
-                                                    strokeWidth="2"
-                                                    strokeDasharray="5,5"
-                                                />
-                                            </svg>
-                                        )}
+                                    {/* Aspect Ratio */}
+                                    <div className="flex flex-col gap-2">
+                                        <span className={`text-sm font-medium ${theme.text}`}>Aspect Ratio:</span>
+                                        <div className="flex flex-wrap gap-2">
+                                            {[
+                                                { label: 'Free', value: undefined },
+                                                { label: '1:1', value: 1 },
+                                                { label: '4:3', value: 4 / 3 },
+                                                { label: '16:9', value: 16 / 9 },
+                                            ].map((ratio) => (
+                                                <button
+                                                    key={ratio.label}
+                                                    onClick={() => setAspect(ratio.value)}
+                                                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${aspect === ratio.value
+                                                        ? isDark ? 'bg-amber-500/20 border-amber-500/50 text-amber-400' : 'bg-amber-50 border-amber-500 text-amber-700'
+                                                        : `${theme.card} ${theme.border} ${theme.textSecondary}`
+                                                        }`}
+                                                >
+                                                    {ratio.label}
+                                                </button>
+                                            ))}
+                                        </div>
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="p-4 border-t flex flex-col gap-4 bg-white z-10 rounded-b-xl">
+                            {/* Right Side: Crop Interface */}
+                            <div className="space-y-4">
+                                <label className={`block text-sm font-medium ${theme.text}`}>Adjust Crop:</label>
+                                <div className={`relative p-8 rounded-3xl border-2 border-dashed ${theme.border} ${isDark ? 'bg-[#0F0F12]' : 'bg-gray-50/50'} flex items-center justify-center min-h-[300px] overflow-hidden group transition-all duration-300 hover:border-amber-500/30`}>
+                                    <div className="absolute top-4 left-4 flex items-center gap-2 z-20">
+                                        <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></div>
+                                        <span className={`text-[10px] font-bold ${theme.textMuted} uppercase tracking-[0.2em]`}>Live Preview</span>
+                                    </div>
+
+                                    {/* Background Grid Pattern */}
+                                    <div className={`absolute inset-0 opacity-[0.03] ${isDark ? 'invert' : ''} pointer-events-none`}
+                                        style={{
+                                            backgroundImage: `url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h20v20H0V0zm10 10h10v10H10V10zM0 10h10v10H0V10z' fill='%23000' fill-opacity='.1' fill-rule='evenodd'/%3E%3C/svg%3E")`,
+                                            backgroundSize: '20px 20px'
+                                        }}>
+                                    </div>
+
+                                    <style>{`
+                                        .ReactCrop__selection, .ReactCrop__crop-selection {
+                                            border-radius: ${cropShape === 'circle' ? '50%' : cropShape === 'star' ? '0' : `${borderRadius}%`} !important;
+                                            ${cropShape === 'star' ? 'clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%) !important;' : ''}
+                                            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5) !important;
+                                            overflow: hidden !important;
+                                            border: 2px dashed rgba(255,255,255,0.8) !important;
+                                        }
+                                        .ReactCrop__drag-handle, .ReactCrop__handle {
+                                            display: ${cropShape === 'rectangle' ? 'block' : 'none'} !important;
+                                        }
+                                    `}</style>
+                                    <div style={{ transform: `scale(${zoom})`, transformOrigin: 'center', transition: 'transform 0.1s' }} className="relative z-10">
+                                        <div className="relative">
+                                            {editImageSrc && (
+                                                <ReactCrop
+                                                    crop={crop}
+                                                    onChange={(_, percentCrop) => setCrop(percentCrop)}
+                                                    onComplete={(c) => setCompletedCrop(c)}
+                                                    aspect={aspect}
+                                                    circularCrop={cropShape === 'circle'}
+                                                >
+                                                    <img
+                                                        ref={imgRef}
+                                                        src={editImageSrc}
+                                                        alt="Edit"
+                                                        className="max-h-[50vh] object-contain rounded-sm"
+                                                        crossOrigin="anonymous"
+                                                    />
+                                                </ReactCrop>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
                                 {/* Zoom Control */}
                                 <div className="flex items-center gap-4">
-                                    <span className="text-sm font-medium text-gray-700">Zoom:</span>
+                                    <ZoomOut className={`w-4 h-4 ${theme.textSecondary}`} />
                                     <input
                                         type="range"
                                         min="0.5"
@@ -2095,105 +2243,31 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                                         step="0.1"
                                         value={zoom}
                                         onChange={(e) => setZoom(parseFloat(e.target.value))}
-                                        className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                                        className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-amber-500"
                                     />
-                                    <span className="text-sm text-gray-500 w-12 text-right">{Math.round(zoom * 100)}%</span>
-                                    <button
-                                        onClick={() => setZoom(1)}
-                                        className="text-xs text-blue-600 hover:text-blue-800"
-                                    >
-                                        Reset
-                                    </button>
-                                </div>
-
-                                {/* Shape Selection */}
-                                <div className="flex flex-col gap-2">
-                                    <span className="text-sm font-medium text-gray-700">Crop Shape:</span>
-                                    <div className="flex gap-2">
-                                        {[
-                                            { label: 'Rectangle', value: 'rectangle' as const, icon: '▭' },
-                                            { label: 'Circle', value: 'circle' as const, icon: '●' },
-                                            { label: 'Star', value: 'star' as const, icon: '★' },
-                                        ].map((shape) => (
-                                            <button
-                                                key={shape.value}
-                                                onClick={() => setCropShape(shape.value)}
-                                                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition ${cropShape === shape.value
-                                                    ? 'bg-blue-100 border-blue-500 text-blue-700'
-                                                    : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
-                                                    }`}
-                                            >
-                                                <span className="text-lg">{shape.icon}</span>
-                                                {shape.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Border Radius Control (only for rectangle) */}
-                                {cropShape === 'rectangle' && (
-                                    <div className="flex items-center gap-4">
-                                        <span className="text-sm font-medium text-gray-700">Border Radius:</span>
-                                        <input
-                                            type="range"
-                                            min="0"
-                                            max="50"
-                                            step="1"
-                                            value={borderRadius}
-                                            onChange={(e) => setBorderRadius(parseInt(e.target.value))}
-                                            className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                                        />
-                                        <span className="text-sm text-gray-500 w-12 text-right">{borderRadius}%</span>
-                                        <button
-                                            onClick={() => setBorderRadius(0)}
-                                            className="text-xs text-blue-600 hover:text-blue-800"
-                                        >
-                                            Reset
-                                        </button>
-                                    </div>
-                                )}
-
-                                {/* Aspect Ratio Controls */}
-                                <div className="flex gap-2 overflow-x-auto pb-2">
-                                    {[
-                                        { label: 'Free', value: undefined },
-                                        { label: '1:1', value: 1 },
-                                        { label: '4:3', value: 4 / 3 },
-                                        { label: '3:4', value: 3 / 4 },
-                                        { label: '16:9', value: 16 / 9 },
-                                        { label: '9:16', value: 9 / 16 },
-                                    ].map((ratio) => (
-                                        <button
-                                            key={ratio.label}
-                                            onClick={(e) => { e.preventDefault(); setAspect(ratio.value); }}
-                                            className={`px-3 py-1 rounded-full text-xs font-medium border ${aspect === ratio.value
-                                                ? 'bg-blue-100 border-blue-500 text-blue-700'
-                                                : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
-                                                }`}
-                                        >
-                                            {ratio.label}
-                                        </button>
-                                    ))}
-                                </div>
-
-                                <div className="flex justify-end gap-2">
-                                    <button
-                                        onClick={() => setIsCropModalOpen(false)}
-                                        className="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        onClick={handleCropSave}
-                                        className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-                                    >
-                                        Apply Crop
-                                    </button>
+                                    <ZoomIn className={`w-4 h-4 ${theme.textSecondary}`} />
                                 </div>
                             </div>
                         </div>
+
+                        {/* Footer Actions */}
+                        <div className={`flex justify-end gap-3 pt-6 border-t ${theme.border}`}>
+                            <button
+                                onClick={() => setIsEditModalOpen(false)}
+                                className={`px-6 py-2.5 ${theme.buttonSecondary} border ${theme.border} ${theme.textSecondary} rounded-xl font-medium transition-all`}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleEditSave}
+                                className={`px-6 py-2.5 ${theme.button} ${theme.buttonHover} rounded-xl font-semibold shadow-lg transition-all flex items-center gap-2`}
+                            >
+                                <Save className="w-4 h-4" />
+                                Save Changes
+                            </button>
+                        </div>
                     </div>
-                )}
+                </StandardModal>
             </div>
 
             <AddElementModal
@@ -2202,7 +2276,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                 onAddText={addText}
                 onAddImage={addImage}
                 onAddSticker={addSticker}
-                initialTab={isTextEditModalOpen ? 'text' : 'text'}
+                initialTab="text"
             />
 
             {/* Text Edit Modal */}

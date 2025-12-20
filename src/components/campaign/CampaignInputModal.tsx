@@ -1,5 +1,3 @@
-"use client";
-
 import React, { useState, useRef, useEffect } from "react";
 import { Campaign, CampaignElement } from "@/types";
 import { uploadToStorage } from "@/lib/storage";
@@ -7,6 +5,8 @@ import { X, Upload, CheckCircle, XCircle, Crop as CropIcon } from "lucide-react"
 import toast from "react-hot-toast";
 import Cropper from 'react-easy-crop';
 import { getCroppedImg } from '@/lib/cropImage';
+import { useTheme } from "@/context/ThemeContext";
+import StandardModal from "../common/StandardModal";
 
 interface CampaignInputModalProps {
     isOpen: boolean;
@@ -116,13 +116,18 @@ export default function CampaignInputModal({ isOpen, onClose, campaign, onGenera
 
     const editableElements = elements.filter(el => el.type === 'text' || el.type === 'number' || el.type === 'image');
 
-    return (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 overflow-y-auto">
-            <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col relative">
+    const { theme, isDark } = useTheme();
 
+    return (
+        <StandardModal
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Customize Campaign"
+        >
+            <div className="relative">
                 {isCropping && imagePreview ? (
-                    <div className="absolute inset-0 z-20 bg-white flex flex-col">
-                        <div className="flex-1 relative bg-gray-900">
+                    <div className="absolute inset-0 z-20 bg-black flex flex-col rounded-xl overflow-hidden min-h-[400px]">
+                        <div className="flex-1 relative">
                             <Cropper
                                 image={imagePreview}
                                 crop={crop}
@@ -138,16 +143,16 @@ export default function CampaignInputModal({ isOpen, onClose, campaign, onGenera
                                 onZoomChange={setZoom}
                             />
                         </div>
-                        <div className="p-4 bg-white border-t flex justify-end gap-2">
+                        <div className={`p-4 ${theme.cardSolid} border-t ${theme.border} flex justify-end gap-2`}>
                             <button
                                 onClick={() => setIsCropping(false)}
-                                className="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300"
+                                className={`px-4 py-2 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg`}
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleCropSave}
-                                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                                className={`px-4 py-2 ${theme.button} ${theme.buttonHover} rounded-lg`}
                             >
                                 Apply & Upload
                             </button>
@@ -155,27 +160,20 @@ export default function CampaignInputModal({ isOpen, onClose, campaign, onGenera
                     </div>
                 ) : null}
 
-                <div className="sticky top-0 z-10 bg-white border-b px-6 py-4 flex justify-between items-center rounded-t-2xl">
-                    <h2 className="text-xl font-bold text-gray-900">Customize Campaign</h2>
-                    <button onClick={onClose} className="text-gray-500 hover:text-gray-700">
-                        <X className="w-6 h-6" />
-                    </button>
-                </div>
-
-                <form onSubmit={handleSubmit} className="p-6 space-y-6 flex-1 overflow-y-auto">
+                <form onSubmit={handleSubmit} className="space-y-6">
                     {editableElements.length === 0 ? (
-                        <p className="text-gray-500 text-center">No editable fields in this campaign.</p>
+                        <p className={`${theme.textMuted} text-center py-8`}>No editable fields in this campaign.</p>
                     ) : (
                         editableElements.map((el, index) => (
                             <div key={el.id} className="space-y-2">
-                                <label className="block text-sm font-medium text-gray-700">
+                                <label className={`block text-sm font-medium ${theme.text}`}>
                                     {el.fieldName || (el.type === 'image' ? `Image ${index + 1}` : `Field ${index + 1} (${el.type})`)}
                                 </label>
 
                                 {el.type === 'image' ? (
                                     <div className="flex items-center gap-4">
                                         <div
-                                            className="w-20 h-20 border bg-gray-50 flex items-center justify-center cursor-pointer hover:bg-gray-100 transition"
+                                            className={`w-20 h-20 border ${theme.border} ${theme.card} flex items-center justify-center cursor-pointer hover:${theme.cardHover} transition rounded-xl overflow-hidden`}
                                             onClick={() => fileInputRefs.current[el.id]?.click()}
                                         >
                                             {el.src ? (
@@ -193,14 +191,14 @@ export default function CampaignInputModal({ isOpen, onClose, campaign, onGenera
                                                     }}
                                                 />
                                             ) : (
-                                                <Upload className="w-6 h-6 text-gray-400" />
+                                                <Upload className={`w-6 h-6 ${theme.textMuted}`} />
                                             )}
                                         </div>
                                         <div className="flex-1">
                                             <button
                                                 type="button"
                                                 onClick={() => fileInputRefs.current[el.id]?.click()}
-                                                className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+                                                className={`text-sm ${isDark ? 'text-amber-400' : 'text-amber-600'} hover:underline font-medium`}
                                                 disabled={uploading[el.id]}
                                             >
                                                 {uploading[el.id] ? "Uploading..." : "Change Image"}
@@ -215,7 +213,7 @@ export default function CampaignInputModal({ isOpen, onClose, campaign, onGenera
                                                     if (file) handleFileSelect(el.id, file);
                                                 }}
                                             />
-                                            <p className="text-xs text-gray-400 mt-1">Supported: JPG, PNG</p>
+                                            <p className={`text-xs ${theme.textMuted} mt-1`}>Supported: JPG, PNG</p>
                                         </div>
                                     </div>
                                 ) : (
@@ -223,25 +221,25 @@ export default function CampaignInputModal({ isOpen, onClose, campaign, onGenera
                                         type={el.type === 'number' ? 'number' : 'text'}
                                         value={el.value || ''}
                                         onChange={(e) => handleTextChange(el.id, e.target.value)}
-                                        className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-gray-900 placeholder-gray-500"
+                                        className={`w-full border ${theme.border} ${theme.input} rounded-xl px-4 py-2.5 ${theme.inputFocus} outline-none transition`}
                                         placeholder={`Enter ${el.type}...`}
                                     />
                                 )}
                             </div>
                         ))
                     )}
-                </form>
 
-                <div className="border-t px-6 py-4 bg-gray-50 rounded-b-2xl">
-                    <button
-                        onClick={handleSubmit}
-                        className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700 transition shadow-lg flex items-center justify-center gap-2"
-                    >
-                        <CheckCircle className="w-5 h-5" />
-                        Generate Image
-                    </button>
-                </div>
+                    <div className="pt-4 border-t border-gray-100 dark:border-gray-800">
+                        <button
+                            type="submit"
+                            className={`w-full ${theme.button} ${theme.buttonHover} font-bold py-3.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2`}
+                        >
+                            <CheckCircle className="w-5 h-5" />
+                            Generate Image
+                        </button>
+                    </div>
+                </form>
             </div>
-        </div>
+        </StandardModal>
     );
 }

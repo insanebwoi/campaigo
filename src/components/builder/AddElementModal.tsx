@@ -1,8 +1,15 @@
+"use client";
+
 import React, { useState, useEffect, useRef } from 'react';
 import { uploadToStorage } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
-import { X, Image as ImageIcon, CheckCircle, XCircle, Upload, Type, Bold, Italic, Crop as CropIcon, Sticker as StickerIcon } from 'lucide-react';
+import StandardModal from '../common/StandardModal';
+import {
+    X, Image as ImageIcon, CheckCircle, XCircle, Upload,
+    Type, Bold, Italic, Crop as CropIcon, Sticker as StickerIcon,
+    Square, Circle, Star, Save, Trash2
+} from 'lucide-react';
 import ReactCrop, { type Crop, type PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { getCroppedImg } from '@/lib/cropImage';
@@ -58,15 +65,15 @@ const GOOGLE_FONTS = [
 
 export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage, onAddSticker, initialTab = 'text', initialValues }: AddElementModalProps) {
     const [activeTab, setActiveTab] = useState<'text' | 'image' | 'sticker'>(initialTab);
-
-    useEffect(() => {
-        if (isOpen) {
-            setActiveTab(initialTab);
-        }
-    }, [isOpen, initialTab]);
+    const { user } = useAuth();
+    const { isDark, theme } = useTheme();
 
     // Common State
     const [fieldName, setFieldName] = useState(initialValues?.fieldName || "");
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [success, setSuccess] = useState<string | null>(null);
+    const [uploadProgress, setUploadProgress] = useState<string | null>(null);
 
     // Text State
     const [textValue, setTextValue] = useState(initialValues?.text || "");
@@ -93,124 +100,72 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
     // Image/Sticker State
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string>('');
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Crop State
     const [isCropping, setIsCropping] = useState(false);
-    const [crop, setCrop] = useState<Crop>({
-        unit: '%',
-        width: 90,
-        height: 90,
-        x: 5,
-        y: 5
-    });
+    const [crop, setCrop] = useState<Crop>({ unit: '%', width: 90, height: 90, x: 5, y: 5 });
     const [completedCrop, setCompletedCrop] = useState<PixelCrop | null>(null);
+    const [cropShape, setCropShape] = useState<'rectangle' | 'circle' | 'star'>('rectangle');
+    const [borderRadius, setBorderRadius] = useState(0);
     const [aspect, setAspect] = useState<number | undefined>(undefined);
+    const [zoom, setZoom] = useState(1);
     const imgRef = useRef<HTMLImageElement>(null);
 
-    // Common State
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [success, setSuccess] = useState<string | null>(null);
-    const [uploadProgress, setUploadProgress] = useState<string | null>(null);
-
-    const { user } = useAuth();
-    const { isDark, theme } = useTheme();
-    const fileInputRef = useRef<HTMLInputElement>(null);
-
-    // Cleanup object URLs on unmount
-    useEffect(() => {
-        return () => {
-            if (imagePreview && !imagePreview.startsWith('http')) {
-                URL.revokeObjectURL(imagePreview);
-            }
-        };
-    }, [imagePreview]);
-
-    // Reset image state when tab changes or modal opens
     useEffect(() => {
         if (isOpen) {
-            setIsCropping(false);
-            setImageFile(null);
-            setImagePreview('');
-            // Only reset field name if no initial values
-            if (!initialValues) {
+            setActiveTab(initialTab);
+        }
+    }, [isOpen, initialTab]);
+
+    // Reset or populate state when modal opens or tab changes
+    useEffect(() => {
+        if (isOpen) {
+            if (activeTab === 'image' || activeTab === 'sticker') {
+                setIsCropping(false);
+                setImageFile(null);
+                setImagePreview('');
+            }
+
+            if (initialValues) {
+                setFieldName(initialValues.fieldName || "");
+                setTextValue(initialValues.text || "");
+                setFontSize(initialValues.fontSize || 24);
+                setColor(initialValues.color || "#000000");
+                setFontFamily(initialValues.fontFamily || "Roboto");
+                setIsBold(initialValues.fontWeight === 'bold');
+                setIsItalic(initialValues.fontStyle === 'italic');
+                setUseGradient(initialValues.gradient?.enabled || false);
+                if (initialValues.gradient) {
+                    setGradientColor1(initialValues.gradient.color1 || "#FF6B6B");
+                    setGradientColor2(initialValues.gradient.color2 || "#4ECDC4");
+                    setGradientAngle(initialValues.gradient.angle || 45);
+                }
+                if (initialValues.fontUrl) {
+                    setCustomFontUrl(initialValues.fontUrl);
+                    setCustomFontName(initialValues.fontFamily || "");
+                    setCustomFontLoaded(true);
+                }
+            } else if (activeTab === 'text') {
+                // Only reset if NOT in edit mode
                 setFieldName("");
+                setTextValue("");
+                // keep other defaults
             }
         }
     }, [isOpen, activeTab, initialValues]);
 
-    // Update state when initialValues change or modal opens
-    useEffect(() => {
-        if (isOpen && initialValues) {
-            setFieldName(initialValues.fieldName || "");
-            setTextValue(initialValues.text || "");
-            setFontSize(initialValues.fontSize || 24);
-            setColor(initialValues.color || "#000000");
-            setFontFamily(initialValues.fontFamily || "Roboto");
-            setIsBold(initialValues.fontWeight === 'bold');
-            setIsItalic(initialValues.fontStyle === 'italic');
-
-            if (initialValues.gradient) {
-                setUseGradient(initialValues.gradient.enabled);
-                setGradientColor1(initialValues.gradient.color1);
-                setGradientColor2(initialValues.gradient.color2);
-                setGradientAngle(initialValues.gradient.angle);
-            } else {
-                setUseGradient(false);
-            }
-
-            if (initialValues.fontUrl) {
-                setCustomFontUrl(initialValues.fontUrl);
-                setCustomFontLoaded(true);
-                // Also set the name if possible, though we might not have the original file name easily
-                // We can try to infer or just leave it as is, the font family name is what matters
-                setCustomFontName(initialValues.fontFamily || "");
-            }
-        } else if (isOpen && !initialValues) {
-            // Reset to defaults if no initial values (new element)
-            setFieldName("");
-            setTextValue("");
-            setFontSize(24);
-            setColor("#000000");
-            setFontFamily("Roboto");
-            setIsBold(false);
-            setIsItalic(false);
-            setUseGradient(false);
-            setCustomFontLoaded(false);
-            setCustomFontName("");
-            setCustomFontUrl("");
-        }
-    }, [isOpen, initialValues]);
-
-    // Fetch saved fonts
     useEffect(() => {
         const fetchFonts = async () => {
             if (!user?.uid) return;
-
             try {
-                const q = query(collection(db, `users/${user.uid}/fonts`), orderBy('createdAt', 'desc'));
+                const fontRef = collection(db, "users", user.uid, "fonts");
+                const q = query(fontRef, orderBy("createdAt", "desc"));
                 const querySnapshot = await getDocs(q);
                 const fonts: SavedFont[] = [];
-
-                for (const doc of querySnapshot.docs) {
-                    const data = doc.data();
-                    const font: SavedFont = {
-                        id: doc.id,
-                        name: data.name,
-                        url: data.url,
-                        fontFamily: data.fontFamily
-                    };
-                    fonts.push(font);
-
-                    // Load font into document
-                    try {
-                        const fontFace = new FontFace(font.fontFamily, `url(${font.url})`);
-                        await fontFace.load();
-                        document.fonts.add(fontFace);
-                    } catch (err) {
-                        console.error(`Failed to load font ${font.name}:`, err);
-                    }
-                }
+                querySnapshot.forEach((doc) => {
+                    fonts.push({ id: doc.id, ...doc.data() } as SavedFont);
+                });
                 setSavedFonts(fonts);
             } catch (error) {
                 console.error("Error fetching fonts:", error);
@@ -220,110 +175,90 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
         if (isOpen) {
             fetchFonts();
         }
-    }, [isOpen, user?.uid]);
+    }, [isOpen, user]);
 
-    if (!isOpen) return null;
+    // Font Loading Logic
+    const loadCustomFont = async (name: string, url: string) => {
+        try {
+            const fontFace = new FontFace(name, `url(${url})`);
+            await fontFace.load();
+            document.fonts.add(fontFace);
+        } catch (err) {
+            console.error(`Failed to load font: ${name}`, err);
+        }
+    };
+
+    useEffect(() => {
+        if (GOOGLE_FONTS.includes(fontFamily)) {
+            const fontName = fontFamily.replace(/\s+/g, '+');
+            const linkId = `google-font-${fontName}`;
+            if (!document.getElementById(linkId)) {
+                const link = document.createElement('link');
+                link.id = linkId;
+                link.rel = 'stylesheet';
+                link.href = `https://fonts.googleapis.com/css2?family=${fontName}:ital,wght@0,400;0,700;1,400;1,700&display=swap`;
+                document.head.appendChild(link);
+            }
+        }
+
+        const savedFont = savedFonts.find(f => f.name === fontFamily);
+        if (savedFont) {
+            loadCustomFont(savedFont.name, savedFont.url);
+        }
+    }, [fontFamily, savedFonts]);
+
+    useEffect(() => {
+        if (isOpen && initialValues) {
+            setFieldName(initialValues.fieldName || "");
+            setTextValue(initialValues.text || "");
+            setFontSize(initialValues.fontSize || 24);
+            setColor(initialValues.color || "#000000");
+            setFontFamily(initialValues.fontFamily || "Roboto");
+            setIsBold(initialValues.fontWeight === 'bold');
+            setIsItalic(initialValues.fontStyle === 'italic');
+            if (initialValues.gradient) {
+                setUseGradient(initialValues.gradient.enabled);
+                setGradientColor1(initialValues.gradient.color1);
+                setGradientColor2(initialValues.gradient.color2);
+                setGradientAngle(initialValues.gradient.angle);
+            } else {
+                setUseGradient(false);
+            }
+        }
+    }, [isOpen, initialValues]);
 
     const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0] || null;
         if (file) {
-            // setImageFile(file); // Don't set yet, wait for crop
             if (imagePreview && !imagePreview.startsWith('http')) {
                 URL.revokeObjectURL(imagePreview);
             }
             setImagePreview(URL.createObjectURL(file));
             setIsCropping(true);
-        }
-    };
-
-
-    const handleFontFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0] || null;
-        if (!file) return;
-
-        // Validate file type
-        const validTypes = ['.ttf', '.otf', '.woff', '.woff2'];
-        const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
-
-        if (!validTypes.includes(fileExt)) {
-            toast.error('Please upload a valid font file (TTF, OTF, WOFF, WOFF2)');
-            return;
-        }
-
-        const loadingToast = toast.loading('Uploading font...');
-
-        try {
-            // Upload font to storage first
-            const filePath = `users/${user?.uid}/fonts/${Date.now()}-${file.name}`;
-            const uploadResult = await uploadToStorage(file, filePath);
-
-            // Create a unique font family name based on the file name
-            const fontName = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9]/g, '_');
-            const uniqueFontName = `CustomFont_${fontName}_${Date.now()}`;
-
-            // Load the font file for preview using the uploaded URL
-            const fontFace = new FontFace(uniqueFontName, `url(${uploadResult.url})`);
-
-            await fontFace.load();
-            document.fonts.add(fontFace);
-
-            setCustomFontFile(file);
-            setCustomFontName(uniqueFontName);
-            setCustomFontUrl(uploadResult.url);
-            setCustomFontLoaded(true);
-            setFontFamily(uniqueFontName);
-
-            // Save to Firestore
-            if (user?.uid) {
-                const fontData = {
-                    name: file.name,
-                    url: uploadResult.url,
-                    fontFamily: uniqueFontName,
-                    createdAt: serverTimestamp()
-                };
-                const docRef = await addDoc(collection(db, `users/${user.uid}/fonts`), fontData);
-
-                // Add to local state
-                setSavedFonts(prev => [{
-                    id: docRef.id,
-                    ...fontData,
-                    name: file.name, // Ensure string type for local state
-                    url: uploadResult.url,
-                    fontFamily: uniqueFontName
-                } as SavedFont, ...prev]);
-            }
-
-            toast.success(`Font "${file.name}" uploaded successfully!`, { id: loadingToast });
-        } catch (error) {
-            console.error('Error uploading font:', error);
-            toast.error('Failed to upload font file', { id: loadingToast });
+            setZoom(1);
+            setAspect(undefined);
+            setCropShape('rectangle');
+            setBorderRadius(0);
         }
     };
 
     const handleCropSave = async () => {
         if (!imagePreview || !completedCrop || !imgRef.current) return;
-
         try {
             const image = imgRef.current;
             const scaleX = image.naturalWidth / image.width;
             const scaleY = image.naturalHeight / image.height;
-
             const naturalCrop = {
                 x: completedCrop.x * scaleX,
                 y: completedCrop.y * scaleY,
                 width: completedCrop.width * scaleX,
                 height: completedCrop.height * scaleY,
             };
-
-            const croppedBlob = await getCroppedImg(imagePreview, naturalCrop);
+            const croppedBlob = await getCroppedImg(imagePreview, naturalCrop, cropShape, borderRadius);
             const croppedFile = new File([croppedBlob], `cropped-${Date.now()}.png`, { type: "image/png" });
-
             setImageFile(croppedFile);
             setIsCropping(false);
-            // Update preview to cropped version
-            if (imagePreview && !imagePreview.startsWith('http')) {
-                URL.revokeObjectURL(imagePreview);
-            }
+            if (imagePreview && !imagePreview.startsWith('http')) { URL.revokeObjectURL(imagePreview); }
             setImagePreview(URL.createObjectURL(croppedFile));
         } catch (e) {
             console.error(e);
@@ -332,684 +267,540 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
     };
 
     const removeImage = () => {
-        if (imagePreview && !imagePreview.startsWith('http')) {
-            URL.revokeObjectURL(imagePreview);
-        }
+        if (imagePreview && !imagePreview.startsWith('http')) { URL.revokeObjectURL(imagePreview); }
         setImageFile(null);
         setImagePreview('');
         setIsCropping(false);
         setCompletedCrop(null);
-        setCrop({
-            unit: '%',
-            width: 90,
-            height: 90,
-            x: 5,
-            y: 5
-        });
-        setAspect(undefined);
-        if (fileInputRef.current) {
-            fileInputRef.current.value = '';
-        }
     };
 
-    const handleImageSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!imageFile || !user?.uid) {
-            toast.error("No image selected or user not logged in.");
-            return;
-        }
-        if (!fieldName.trim()) {
-            toast.error("Please enter a field name for the image.");
-            return;
-        }
-
+    const handleImageSubmit = async () => {
+        if (!imageFile || !user?.uid) return;
+        if (!fieldName.trim()) { toast.error("Field name required"); return; }
         setIsSubmitting(true);
-        setError(null);
-        setSuccess(null);
-        setUploadProgress(null);
-
         try {
             const filePath = `users/${user.uid}/images/${Date.now()}-${imageFile.name}`;
             const result = await uploadToStorage(imageFile, filePath);
-
             onAddImage(result.url, fieldName);
-            setSuccess("Image uploaded successfully!");
             onClose();
         } catch (err) {
-            console.error("Error uploading image:", err);
-            setError("Failed to upload image. Please try again.");
-            toast.error("Failed to upload image.");
+            toast.error("Upload failed");
         } finally {
             setIsSubmitting(false);
-            setUploadProgress(null);
         }
     };
 
-    const handleStickerSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!imageFile || !user?.uid) {
-            toast.error("No sticker selected or user not logged in.");
-            return;
-        }
-
+    const handleStickerSubmit = async () => {
+        if (!imageFile || !user?.uid) return;
         setIsSubmitting(true);
-        setError(null);
-        setSuccess(null);
-        setUploadProgress(null);
-
         try {
             const filePath = `users/${user.uid}/stickers/${Date.now()}-${imageFile.name}`;
             const result = await uploadToStorage(imageFile, filePath);
-
             onAddSticker(result.url);
-            setSuccess("Sticker uploaded successfully!");
             onClose();
         } catch (err) {
-            console.error("Error uploading sticker:", err);
-            setError("Failed to upload sticker. Please try again.");
-            toast.error("Failed to upload sticker.");
+            toast.error("Upload failed");
         } finally {
             setIsSubmitting(false);
-            setUploadProgress(null);
         }
     };
 
     const handleTextSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!fieldName.trim()) {
-            toast.error("Please enter a field name for the text.");
-            return;
-        }
-
+        if (!fieldName.trim()) { toast.error("Field name required"); return; }
         const fontWeight = isBold ? 'bold' : 'normal';
         const fontStyle = isItalic ? 'italic' : 'normal';
-
-        // Pass font URL if custom font is being used
-        let fontUrl = customFontLoaded && fontFamily === customFontName ? customFontUrl : undefined;
-
-        // If not the current upload, check if it's a saved font
-        if (!fontUrl) {
-            const savedFont = savedFonts.find(f => f.fontFamily === fontFamily);
-            if (savedFont) {
-                fontUrl = savedFont.url;
-            }
-        }
-
-        // Pass gradient data if enabled
-        const gradient = useGradient ? {
-            enabled: true,
-            color1: gradientColor1,
-            color2: gradientColor2,
-            angle: gradientAngle
-        } : undefined;
-
-        onAddText(textValue, color, fontSize, fontFamily, fontWeight, fontStyle, fieldName, fontUrl, gradient);
+        const gradient = useGradient ? { enabled: true, color1: gradientColor1, color2: gradientColor2, angle: gradientAngle } : undefined;
+        onAddText(textValue, color, fontSize, fontFamily, fontWeight, fontStyle, fieldName, undefined, gradient);
         onClose();
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm">
-            <div className={`relative ${theme.modal} border ${theme.border} rounded-xl sm:rounded-2xl lg:rounded-3xl shadow-2xl w-full max-w-[95vw] sm:max-w-lg md:max-w-xl max-h-[98vh] sm:max-h-[95vh] md:max-h-[90vh] flex flex-col overflow-hidden`}>
-
-                {isCropping ? (
-                    <div className="flex flex-col h-full">
-                        <div className={`${theme.modalHeader} border-b ${theme.border} px-3 sm:px-4 md:px-6 py-2.5 sm:py-3 md:py-4 flex-shrink-0`}>
-                            <div className="flex justify-between items-center">
-                                <h2 className={`text-base sm:text-lg md:text-xl font-bold ${theme.text}`}>
-                                    Crop Image
-                                </h2>
-                                <button
-                                    onClick={() => { setIsCropping(false); removeImage(); }}
-                                    className={`p-1.5 sm:p-2 rounded-lg ${theme.buttonSecondary} ${theme.textSecondary} hover:${theme.text} transition-colors`}
-                                >
-                                    <X className="w-4 h-4 sm:w-5 sm:h-5" />
-                                </button>
-                            </div>
-                        </div>
-                        <div className="flex-1 relative bg-gray-900 flex items-center justify-center p-2 sm:p-4 overflow-auto">
-                            <ReactCrop
-                                crop={crop}
-                                onChange={(_, percentCrop) => setCrop(percentCrop)}
-                                onComplete={(c) => setCompletedCrop(c)}
-                                aspect={aspect}
-                                className="max-h-full"
-                            >
-                                <img
-                                    ref={imgRef}
-                                    src={imagePreview}
-                                    alt="Crop me"
-                                    className="max-h-[60vh] object-contain"
-                                    crossOrigin="anonymous"
-                                />
-                            </ReactCrop>
-                        </div>
-                        <div className={`p-3 sm:p-4 ${theme.modal} border-t ${theme.border} space-y-3 sm:space-y-4`}>
-                            {/* Aspect Ratio Controls */}
-                            <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1">
-                                {[
-                                    { label: 'Free', value: undefined },
-                                    { label: '1:1', value: 1 },
-                                    { label: '4:3', value: 4 / 3 },
-                                    { label: '3:4', value: 3 / 4 },
-                                    { label: '16:9', value: 16 / 9 },
-                                    { label: '9:16', value: 9 / 16 },
-                                ].map((ratio) => (
-                                    <button
-                                        key={ratio.label}
-                                        onClick={(e) => { e.preventDefault(); setAspect(ratio.value); }}
-                                        className={`px-3 py-1.5 rounded-full text-xs font-medium border whitespace-nowrap ${aspect === ratio.value
-                                            ? isDark ? 'bg-white/10 border-white/30 text-white' : 'bg-amber-100 border-amber-500 text-amber-700'
-                                            : `${theme.buttonSecondary} ${theme.textSecondary}`
-                                            }`}
-                                    >
-                                        {ratio.label}
-                                    </button>
-                                ))}
-                            </div>
-
-                            {/* Field Name Editing during Crop - Only for Image tab */}
+        <StandardModal isOpen={isOpen} onClose={onClose} title={isCropping ? "Crop Image" : "Add Element"}>
+            {isCropping ? (
+                <div className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {/* Left Side: Controls */}
+                        <div className="space-y-6">
                             {activeTab === 'image' && (
                                 <div>
-                                    <label className={`block text-sm font-medium ${theme.text} mb-1`}>Field Name (Label)</label>
+                                    <label className={`block text-sm font-medium ${theme.text} mb-2`}>Field Name / Label</label>
                                     <input
                                         type="text"
                                         value={fieldName}
                                         onChange={(e) => setFieldName(e.target.value)}
-                                        className={`w-full border ${theme.border} ${theme.input} rounded-xl py-2.5 px-3 ${theme.inputFocus} outline-none transition`}
-                                        placeholder="e.g. Profile Photo"
+                                        className={`w-full border ${theme.border} ${theme.input} rounded-xl px-4 py-2.5 ${theme.inputFocus} outline-none transition`}
+                                        placeholder="e.g. Profile Image"
                                     />
                                 </div>
                             )}
 
-                            <div className="flex justify-end gap-2">
-                                <button
-                                    onClick={() => { setIsCropping(false); removeImage(); }}
-                                    className={`px-4 py-2.5 ${theme.buttonSecondary} border ${theme.border} ${theme.textSecondary} rounded-xl font-medium transition`}
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    onClick={handleCropSave}
-                                    className={`px-4 py-2.5 ${theme.button} ${theme.buttonHover} rounded-xl font-medium flex items-center gap-2 transition`}
-                                >
-                                    <CheckCircle className="w-4 h-4" />
-                                    Done
-                                </button>
+                            <div>
+                                <label className={`block text-sm font-medium ${theme.text} mb-2`}>Crop Shape</label>
+                                <div className="flex gap-2">
+                                    {[
+                                        { name: 'Rect', value: 'rectangle', icon: Square },
+                                        { name: 'Circle', value: 'circle', icon: Circle },
+                                        { name: 'Star', value: 'star', icon: Star },
+                                    ].map((shape) => (
+                                        <button
+                                            key={shape.value}
+                                            onClick={() => {
+                                                setCropShape(shape.value as any);
+                                                if (shape.value === 'circle' || shape.value === 'star') setAspect(1);
+                                            }}
+                                            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border transition font-medium ${cropShape === shape.value
+                                                ? isDark ? 'bg-amber-500/20 border-amber-500/50 text-amber-400' : 'bg-amber-50 border-amber-500 text-amber-700'
+                                                : `${theme.card} ${theme.border} ${theme.textSecondary} hover:${theme.bgSecondary}`
+                                                }`}
+                                        >
+                                            <shape.icon className="w-4 h-4" />
+                                            <span className="text-xs">{shape.name}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {cropShape === 'rectangle' && (
+                                <div className="space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <label className={`text-sm font-medium ${theme.text}`}>Border Radius</label>
+                                        <span className={`text-xs ${theme.textMuted}`}>{borderRadius}%</span>
+                                    </div>
+                                    <input
+                                        type="range"
+                                        min="0"
+                                        max="50"
+                                        value={borderRadius}
+                                        onChange={(e) => setBorderRadius(Number(e.target.value))}
+                                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-amber-500"
+                                    />
+                                </div>
+                            )}
+
+                            <div>
+                                <label className={`block text-sm font-medium ${theme.text} mb-2`}>Aspect Ratio</label>
+                                <div className="flex flex-wrap gap-2">
+                                    {[
+                                        { label: 'Free', value: undefined },
+                                        { label: '1:1', value: 1 },
+                                        { label: '4:3', value: 4 / 3 },
+                                        { label: '16:9', value: 16 / 9 },
+                                    ].map((ratio) => (
+                                        <button
+                                            key={ratio.label}
+                                            onClick={() => setAspect(ratio.value)}
+                                            disabled={(cropShape === 'circle' || cropShape === 'star') && ratio.value !== 1}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${(aspect === ratio.value || (ratio.value === 1 && (cropShape === 'circle' || cropShape === 'star')))
+                                                ? isDark ? 'bg-amber-500/20 border-amber-500/50 text-amber-400' : 'bg-amber-50 border-amber-500 text-amber-700'
+                                                : `${theme.card} ${theme.border} ${theme.textSecondary} disabled:opacity-30`
+                                                }`}
+                                        >
+                                            {ratio.label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
                         </div>
-                    </div >
-                ) : (
-                    <>
-                        {/* Fixed Header */}
-                        <div className={`${theme.modalHeader} border-b ${theme.border} px-3 sm:px-4 md:px-6 py-2.5 sm:py-3 md:py-4 flex-shrink-0`}>
-                            <div className="flex justify-between items-center">
-                                <h2 className={`text-base sm:text-lg md:text-xl font-bold ${theme.text}`}>
-                                    Add Element
-                                </h2>
-                                <button
-                                    onClick={onClose}
-                                    className={`p-1.5 sm:p-2 rounded-lg ${theme.buttonSecondary} ${theme.textSecondary} hover:${theme.text} transition-colors`}
-                                >
-                                    <X className="w-4 h-4 sm:w-5 sm:h-5" />
-                                </button>
+
+                        {/* Right Side: Preview */}
+                        <div className="space-y-4">
+                            <label className={`block text-sm font-medium ${theme.text}`}>Adjust Crop</label>
+                            <div className={`p-3 md:p-10 rounded-xl md:rounded-3xl border-2 border-dashed ${theme.border} ${isDark ? 'bg-[#0F0F12]' : 'bg-gray-50/50'} flex items-center justify-center min-h-[140px] md:min-h-[180px] relative overflow-hidden group transition-all duration-300 hover:border-amber-500/30`}>
+                                <div className="absolute top-2 left-2 md:top-4 md:left-4 flex items-center gap-1.5 z-20">
+                                    <div className="w-1 md:w-2 h-1 md:h-2 rounded-full bg-amber-500 animate-pulse"></div>
+                                    <span className={`text-[7px] md:text-[10px] font-bold ${theme.textMuted} uppercase tracking-[0.2em]`}>Live Preview</span>
+                                </div>
+
+                                {/* Background Grid Pattern */}
+                                <div className={`absolute inset-0 opacity-[0.03] ${isDark ? 'invert' : ''} pointer-events-none`}
+                                    style={{
+                                        backgroundImage: `url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h20v20H0V0zm10 10h10v10H10V10zM0 10h10v10H0V10z' fill='%23000' fill-opacity='.1' fill-rule='evenodd'/%3E%3C/svg%3E")`,
+                                        backgroundSize: '20px 20px'
+                                    }}>
+                                </div>
+
+                                {/* Dynamic style to show border radius and shapes in ReactCrop selection area */}
+                                <style>{`
+                                    .ReactCrop__selection, .ReactCrop__crop-selection {
+                                        border-radius: ${cropShape === 'circle' ? '50%' : cropShape === 'star' ? '0' : `${borderRadius}%`} !important;
+                                        ${cropShape === 'star' ? 'clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%) !important;' : ''}
+                                        box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5) !important;
+                                        overflow: hidden !important;
+                                        border: 1px dashed rgba(255,255,255,0.8) !important;
+                                    }
+                                    .ReactCrop__drag-handle, .ReactCrop__handle {
+                                        display: ${cropShape === 'rectangle' ? 'block' : 'none'} !important;
+                                    }
+                                `}</style>
+
+                                <div style={{ transform: `scale(${zoom})`, transformOrigin: 'center', transition: 'transform 0.1s' }} className="relative z-10 w-full flex justify-center">
+                                    <ReactCrop
+                                        crop={crop}
+                                        onChange={(_, percentCrop) => setCrop(percentCrop)}
+                                        onComplete={(c) => setCompletedCrop(c)}
+                                        aspect={aspect}
+                                        circularCrop={cropShape === 'circle'}
+                                    >
+                                        <img
+                                            ref={imgRef}
+                                            src={imagePreview}
+                                            className="max-h-[25vh] md:max-h-[40vh] object-contain rounded-sm"
+                                            crossOrigin="anonymous"
+                                            onLoad={() => {
+                                                // Reset crop to center on load
+                                                setCrop({ unit: '%', width: 90, height: 90, x: 5, y: 5 });
+                                            }}
+                                        />
+                                    </ReactCrop>
+                                </div>
                             </div>
 
-                            <div className={`flex mt-3 sm:mt-4 border ${theme.border} rounded-lg sm:rounded-xl overflow-hidden`}>
-                                <button
-                                    className={`flex-1 py-2 sm:py-2.5 font-medium text-center text-xs sm:text-sm transition-colors flex items-center justify-center gap-1.5 sm:gap-2 ${activeTab === 'text'
-                                        ? isDark ? 'bg-white/10 text-white' : 'bg-amber-50 text-amber-700'
-                                        : `${theme.bgSecondary} ${theme.textSecondary}`
-                                        }`}
-                                    onClick={() => setActiveTab('text')}
-                                >
-                                    <Type className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> <span className="hidden xs:inline">Text</span>
-                                </button>
-                                <div className={`w-px ${theme.divider}`}></div>
-                                <button
-                                    className={`flex-1 py-2 sm:py-2.5 font-medium text-center text-xs sm:text-sm transition-colors flex items-center justify-center gap-1.5 sm:gap-2 ${activeTab === 'image'
-                                        ? isDark ? 'bg-white/10 text-white' : 'bg-amber-50 text-amber-700'
-                                        : `${theme.bgSecondary} ${theme.textSecondary}`
-                                        }`}
-                                    onClick={() => setActiveTab('image')}
-                                >
-                                    <ImageIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> <span className="hidden xs:inline">Image</span>
-                                </button>
-                                <div className={`w-px ${theme.divider}`}></div>
-                                <button
-                                    className={`flex-1 py-2 sm:py-2.5 font-medium text-center text-xs sm:text-sm transition-colors flex items-center justify-center gap-1.5 sm:gap-2 ${activeTab === 'sticker'
-                                        ? isDark ? 'bg-white/10 text-white' : 'bg-amber-50 text-amber-700'
-                                        : `${theme.bgSecondary} ${theme.textSecondary}`
-                                        }`}
-                                    onClick={() => setActiveTab('sticker')}
-                                >
-                                    <StickerIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> <span className="hidden xs:inline">Sticker</span>
-                                </button>
+                            {/* Zoom Control */}
+                            <div className="flex items-center gap-4">
+                                <span className={`text-xs font-medium ${theme.textSecondary}`}>Zoom</span>
+                                <input
+                                    type="range"
+                                    min="0.5"
+                                    max="3"
+                                    step="0.1"
+                                    value={zoom}
+                                    onChange={(e) => setZoom(parseFloat(e.target.value))}
+                                    className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-amber-500"
+                                />
+                                <span className={`text-xs font-mono ${theme.textMuted}`}>{zoom.toFixed(1)}x</span>
                             </div>
                         </div>
+                    </div>
 
-                        <div className="p-3 sm:p-4 md:p-6 overflow-y-auto overflow-x-hidden flex-1 max-h-[calc(100vh-200px)]">
-                            {activeTab === 'text' ? (
-                                <form onSubmit={handleTextSubmit} className="space-y-3 sm:space-y-4">
-                                    {/* Field Name */}
-                                    <div>
-                                        <label className={`block text-xs sm:text-sm font-medium ${theme.text} mb-1`}>Field Name (Label)</label>
-                                        <input
-                                            type="text"
-                                            value={fieldName}
-                                            onChange={(e) => setFieldName(e.target.value)}
-                                            className={`w-full border ${theme.border} ${theme.input} rounded-lg sm:rounded-xl py-2 sm:py-2.5 px-2.5 sm:px-3 text-sm sm:text-base ${theme.inputFocus} outline-none transition`}
-                                            placeholder="e.g. Name, Date, Title"
-                                        />
-                                        <p className={`text-xs ${theme.textMuted} mt-1`}>This will be the label shown to users when editing.</p>
+                    <div className={`flex justify-end gap-1.5 md:gap-3 pt-3 md:pt-6 border-t ${theme.border}`}>
+                        <button
+                            onClick={removeImage}
+                            className={`px-3 md:px-6 py-1.5 md:py-2.5 ${theme.buttonSecondary} border ${theme.border} ${theme.textSecondary} rounded-lg text-[10px] md:text-base font-medium transition-all`}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            onClick={handleCropSave}
+                            className={`px-3 md:px-6 py-1.5 md:py-2.5 ${theme.button} ${theme.buttonHover} text-white rounded-lg text-[10px] md:text-base font-semibold shadow-lg transition-all flex items-center gap-1.5 md:gap-2`}
+                        >
+                            <Save className="w-3 h-3 md:w-4 md:h-4" />
+                            Apply Crop
+                        </button>
+                    </div>
+                </div>
+            ) : (
+                <div className="space-y-3 md:space-y-6">
+                    {/* Tabs */}
+                    <div className={`flex border ${theme.border} rounded-xl p-0.5 md:p-1 bg-black/5`}>
+                        {['text', 'image', 'sticker'].map((tab) => (
+                            <button
+                                key={tab}
+                                onClick={() => setActiveTab(tab as any)}
+                                className={`flex-1 py-1 md:py-2 rounded-lg text-[10px] md:text-sm font-medium transition-all capitalize ${activeTab === tab ? 'bg-white shadow-sm text-amber-700' : `${theme.textSecondary}`
+                                    }`}
+                            >
+                                {tab}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="min-h-[200px] md:min-h-[300px]">
+                        {activeTab === 'text' && (
+                            <form onSubmit={handleTextSubmit} className="space-y-3 md:space-y-6">
+                                {/* Live Preview Section */}
+                                <div className={`p-4 md:p-10 rounded-xl md:rounded-3xl border-2 border-dashed ${theme.border} ${isDark ? 'bg-[#0F0F12]' : 'bg-gray-50/50'} flex items-center justify-center min-h-[120px] md:min-h-[180px] relative overflow-hidden group transition-all duration-300 hover:border-amber-500/30`}>
+                                    <div className="absolute top-2 left-2 md:top-4 md:left-4 flex items-center gap-1.5">
+                                        <div className="w-1 md:w-2 h-1 md:h-2 rounded-full bg-amber-500 animate-pulse"></div>
+                                        <span className={`text-[7px] md:text-[10px] font-bold ${theme.textMuted} uppercase tracking-[0.2em]`}>Live Preview</span>
                                     </div>
 
-                                    {/* Text Content */}
-                                    <div>
-                                        <label className={`block text-xs sm:text-sm font-medium ${theme.text} mb-1`}>Default Content</label>
-                                        <input
-                                            type="text"
-                                            value={textValue}
-                                            onChange={(e) => setTextValue(e.target.value)}
-                                            className={`w-full border ${theme.border} ${theme.input} rounded-lg sm:rounded-xl py-2 sm:py-2.5 px-2.5 sm:px-3 text-sm sm:text-base ${theme.inputFocus} outline-none transition`}
-                                            placeholder="Enter text or number"
-                                        />
+                                    {/* Background Grid Pattern */}
+                                    <div className={`absolute inset-0 opacity-[0.03] ${isDark ? 'invert' : ''} pointer-events-none`}
+                                        style={{
+                                            backgroundImage: `url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h20v20H0V0zm10 10h10v10H10V10zM0 10h10v10H0V10z' fill='%23000' fill-opacity='.1' fill-rule='evenodd'/%3E%3Csvg%3E")`,
+                                            backgroundSize: '20px 20px'
+                                        }}>
                                     </div>
 
-                                    {/* Font Family & Style */}
-                                    <div className="space-y-3">
-                                        <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
-                                            <div className="flex-[2]">
-                                                <label className={`block text-xs sm:text-sm font-medium ${theme.text} mb-1`}>Font Family</label>
-                                                <select
-                                                    value={fontFamily}
-                                                    onChange={(e) => setFontFamily(e.target.value)}
-                                                    className={`w-full border ${theme.border} ${theme.input} rounded-lg sm:rounded-xl py-2 sm:py-2.5 px-2.5 sm:px-3 text-sm sm:text-base ${theme.inputFocus} outline-none transition max-h-[200px]`}
-                                                    style={{ fontFamily: fontFamily }}
-                                                    size={1}
-                                                >
-                                                    {/* Saved Fonts */}
-                                                    {savedFonts.length > 0 && (
-                                                        <optgroup label="My Fonts">
-                                                            {savedFonts.map((font) => (
-                                                                <option key={font.id} value={font.fontFamily} style={{ fontFamily: font.fontFamily }}>
-                                                                    {font.name}
-                                                                </option>
-                                                            ))}
-                                                        </optgroup>
-                                                    )}
+                                    <div
+                                        style={{
+                                            fontFamily: `'${fontFamily}', sans-serif`,
+                                            fontSize: `${Math.min(fontSize, window.innerWidth < 768 ? 40 : 100)}px`,
+                                            color: useGradient ? 'transparent' : color,
+                                            fontWeight: isBold ? 'bold' : 'normal',
+                                            fontStyle: isItalic ? 'italic' : 'normal',
+                                            backgroundImage: useGradient ? `linear-gradient(${gradientAngle}deg, ${gradientColor1}, ${gradientColor2})` : 'none',
+                                            WebkitBackgroundClip: useGradient ? 'text' : 'none',
+                                            backgroundClip: useGradient ? 'text' : 'none',
+                                            textAlign: 'center',
+                                            maxWidth: '90%',
+                                            wordBreak: 'break-word',
+                                            lineHeight: 1.2,
+                                            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                                            textShadow: useGradient ? 'none' : '0 2px 10px rgba(0,0,0,0.05)'
+                                        }}
+                                        className="relative z-10"
+                                    >
+                                        {textValue || "Enter Text..."}
+                                    </div>
+                                </div>
 
-                                                    {/* Current Upload (if not saved yet) */}
-                                                    {customFontLoaded && !savedFonts.find(f => f.fontFamily === customFontName) && (
-                                                        <option value={customFontName} style={{ fontFamily: customFontName }}>
-                                                            Custom Font ({customFontFile?.name})
-                                                        </option>
-                                                    )}
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    {/* Left Column: Content & Identity */}
+                                    <div className="space-y-4">
+                                        <div>
+                                            <label className={`block text-sm font-medium ${theme.text} mb-1`}>Field Name / Label</label>
+                                            <input
+                                                type="text"
+                                                value={fieldName}
+                                                onChange={(e) => setFieldName(e.target.value)}
+                                                className={`w-full border ${theme.border} ${theme.input} rounded-xl px-4 py-2.5 ${theme.inputFocus} outline-none transition`}
+                                                placeholder="e.g. User Name"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className={`block text-sm font-medium ${theme.text} mb-1`}>Default Text</label>
+                                            <textarea
+                                                value={textValue}
+                                                onChange={(e) => setTextValue(e.target.value)}
+                                                className={`w-full border ${theme.border} ${theme.input} rounded-xl px-4 py-2.5 ${theme.inputFocus} outline-none min-h-[120px] transition resize-none`}
+                                                placeholder="Enter the text content here..."
+                                            />
+                                        </div>
 
-                                                    <optgroup label="Google Fonts">
-                                                        {GOOGLE_FONTS.map((font) => (
-                                                            <option key={font} value={font} style={{ fontFamily: font }}>
-                                                                {font}
-                                                            </option>
+                                        <div className="pt-2">
+                                            <label className={`block text-sm font-medium ${theme.text} mb-3`}>Custom Fonts</label>
+                                            <div className="flex flex-col gap-3">
+                                                <div className="flex gap-2">
+                                                    <input
+                                                        type="text"
+                                                        value={customFontName}
+                                                        onChange={(e) => setCustomFontName(e.target.value)}
+                                                        placeholder="Font Name"
+                                                        className={`flex-1 border ${theme.border} ${theme.input} rounded-xl px-3 py-2 text-sm outline-none`}
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => fontFileInputRef.current?.click()}
+                                                        className={`px-4 py-2 ${theme.buttonSecondary} border ${theme.border} rounded-xl text-sm font-medium flex items-center gap-2`}
+                                                    >
+                                                        <Upload className="w-4 h-4" />
+                                                        Upload
+                                                    </button>
+                                                    <input
+                                                        type="file"
+                                                        ref={fontFileInputRef}
+                                                        onChange={async (e) => {
+                                                            const file = e.target.files?.[0];
+                                                            if (file && customFontName) {
+                                                                setIsSubmitting(true);
+                                                                try {
+                                                                    const path = `fonts/${user?.uid}/${Date.now()}-${file.name}`;
+                                                                    const res = await uploadToStorage(file, path);
+                                                                    const fontRef = collection(db, "users", user!.uid, "fonts");
+                                                                    await addDoc(fontRef, {
+                                                                        name: customFontName,
+                                                                        url: res.url,
+                                                                        createdAt: serverTimestamp()
+                                                                    });
+                                                                    toast.success("Font saved!");
+                                                                    setCustomFontName("");
+                                                                    // Refresh fonts? Or just add to list
+                                                                } catch (err) {
+                                                                    toast.error("Font upload failed");
+                                                                } finally {
+                                                                    setIsSubmitting(false);
+                                                                }
+                                                            } else if (!customFontName) {
+                                                                toast.error("Enter font name first");
+                                                            }
+                                                        }}
+                                                        className="hidden"
+                                                        accept=".ttf,.otf,.woff,.woff2"
+                                                    />
+                                                </div>
+                                                {savedFonts.length > 0 && (
+                                                    <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-1">
+                                                        {savedFonts.map((f) => (
+                                                            <button
+                                                                key={f.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setFontFamily(f.name);
+                                                                    // Logic to load font if not loaded
+                                                                }}
+                                                                className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition ${fontFamily === f.name ? 'border-amber-500 bg-amber-500/10 text-amber-600' : `${theme.border} ${theme.textSecondary} hover:${theme.bgSecondary}`}`}
+                                                            >
+                                                                {f.name}
+                                                            </button>
                                                         ))}
-                                                    </optgroup>
-                                                </select>
+                                                    </div>
+                                                )}
                                             </div>
-                                            <div className="flex-1 flex items-end gap-2">
+                                        </div>
+                                    </div>
+
+                                    {/* Right Column: Styling */}
+                                    <div className="space-y-4">
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div>
+                                                <label className={`block text-sm font-medium ${theme.text} mb-1`}>Font Size</label>
+                                                <div className="flex items-center gap-3">
+                                                    <input
+                                                        type="range"
+                                                        min="8"
+                                                        max="200"
+                                                        value={fontSize}
+                                                        onChange={(e) => setFontSize(Number(e.target.value))}
+                                                        className="flex-1 accent-amber-500 h-1.5 bg-black/5 dark:bg-white/10 rounded-full appearance-none"
+                                                    />
+                                                    <span className={`text-sm font-medium ${theme.text} w-10 text-right`}>{fontSize}</span>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <label className={`block text-sm font-medium ${theme.text} mb-1`}>Text Color</label>
+                                                <div className="flex items-center gap-2">
+                                                    <input
+                                                        type="color"
+                                                        value={color}
+                                                        onChange={(e) => setColor(e.target.value)}
+                                                        className="w-10 h-10 rounded-lg border-0 p-0 overflow-hidden cursor-pointer"
+                                                    />
+                                                    <input
+                                                        type="text"
+                                                        value={color}
+                                                        onChange={(e) => setColor(e.target.value)}
+                                                        className={`flex-1 border ${theme.border} ${theme.input} rounded-lg px-2 py-2 text-xs uppercase font-mono`}
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label className={`block text-sm font-medium ${theme.text} mb-2`}>Font Style</label>
+                                            <div className="grid grid-cols-2 gap-3">
                                                 <button
                                                     type="button"
                                                     onClick={() => setIsBold(!isBold)}
-                                                    className={`p-2.5 rounded-xl border transition-colors ${isBold ? isDark ? 'bg-white/10 border-white/30 text-white' : 'bg-amber-100 border-amber-500 text-amber-700' : `${theme.buttonSecondary} ${theme.textSecondary}`}`}
-                                                    title="Bold"
+                                                    className={`py-2.5 rounded-xl border flex items-center justify-center gap-2 transition ${isBold ? 'border-amber-500 bg-amber-500/10 text-amber-600' : `${theme.border} ${theme.textSecondary} hover:${theme.bgSecondary}`}`}
                                                 >
-                                                    <Bold className="w-5 h-5" />
+                                                    <Bold className="w-4 h-4" />
+                                                    Bold
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => setIsItalic(!isItalic)}
-                                                    className={`p-2.5 rounded-xl border transition-colors ${isItalic ? isDark ? 'bg-white/10 border-white/30 text-white' : 'bg-amber-100 border-amber-500 text-amber-700' : `${theme.buttonSecondary} ${theme.textSecondary}`}`}
-                                                    title="Italic"
+                                                    className={`py-2.5 rounded-xl border flex items-center justify-center gap-2 transition ${isItalic ? 'border-amber-500 bg-amber-500/10 text-amber-600' : `${theme.border} ${theme.textSecondary} hover:${theme.bgSecondary}`}`}
                                                 >
-                                                    <Italic className="w-5 h-5" />
+                                                    <Italic className="w-4 h-4" />
+                                                    Italic
                                                 </button>
                                             </div>
                                         </div>
 
-                                        {/* Custom Font Upload */}
                                         <div>
-                                            <label className="block text-sm font-medium text-gray-900 mb-2">Upload Custom Font</label>
-                                            <div className="flex items-center gap-2">
-                                                <input
-                                                    type="file"
-                                                    ref={fontFileInputRef}
-                                                    accept=".ttf,.otf,.woff,.woff2"
-                                                    onChange={handleFontFileChange}
-                                                    className="hidden"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => fontFileInputRef.current?.click()}
-                                                    className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition border border-gray-300"
-                                                >
-                                                    <Upload className="w-4 h-4" />
-                                                    {customFontLoaded ? 'Change Font' : 'Upload Font'}
-                                                </button>
-                                                {customFontLoaded && (
-                                                    <span className="text-sm text-green-600 flex items-center gap-1">
-                                                        <CheckCircle className="w-4 h-4" />
-                                                        {customFontFile?.name}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <p className="text-xs text-gray-500 mt-1">Supports TTF, OTF, WOFF, WOFF2 formats</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex gap-4">
-                                        <div className="flex-1">
-                                            <label className="block text-sm font-medium text-gray-900 mb-1">Size</label>
-                                            <input
-                                                type="number"
-                                                value={fontSize}
-                                                onChange={(e) => setFontSize(Number(e.target.value))}
-                                                className="w-full border border-gray-300 rounded-lg py-2 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900"
-                                                min="8"
-                                                max="200"
-                                            />
-                                        </div>
-                                        <div className="flex-1">
-                                            <label className="block text-sm font-medium text-gray-900 mb-1">Color</label>
-                                            <div className="flex items-center border border-gray-300 rounded-lg p-1 h-[42px]">
-                                                <input
-                                                    type="color"
-                                                    value={color}
-                                                    onChange={(e) => setColor(e.target.value)}
-                                                    className="w-full h-full rounded cursor-pointer border-none p-0 bg-transparent"
-                                                    disabled={useGradient}
-                                                />
+                                            <label className={`block text-sm font-medium ${theme.text} mb-2`}>Font Family</label>
+                                            <div className={`grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto ${theme.bgSecondary} p-2 rounded-xl border ${theme.border}`}>
+                                                {GOOGLE_FONTS.map(font => (
+                                                    <button
+                                                        key={font}
+                                                        type="button"
+                                                        onClick={() => setFontFamily(font)}
+                                                        style={{ fontFamily: font }}
+                                                        className={`px-2 py-2 rounded-lg text-xs text-left truncate transition ${fontFamily === font ? 'bg-amber-500 text-white' : `${theme.text} hover:${theme.bgTertiary}`}`}
+                                                    >
+                                                        {font}
+                                                    </button>
+                                                ))}
                                             </div>
                                         </div>
-                                    </div>
 
-                                    {/* Gradient Options */}
-                                    <div className="space-y-3 border-t border-gray-200 pt-3">
-                                        <div className="flex items-center justify-between">
-                                            <label className="text-sm font-medium text-gray-900">Use Gradient</label>
-                                            <button
-                                                type="button"
-                                                onClick={() => setUseGradient(!useGradient)}
-                                                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${useGradient ? 'bg-blue-600' : 'bg-gray-300'
-                                                    }`}
-                                            >
-                                                <span
-                                                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${useGradient ? 'translate-x-6' : 'translate-x-1'
-                                                        }`}
-                                                />
-                                            </button>
+                                        {/* Gradient Styles */}
+                                        <div className={`p-4 rounded-xl border ${theme.border} ${isDark ? 'bg-black/20' : 'bg-gray-50'}`}>
+                                            <div className="flex items-center justify-between mb-3">
+                                                <span className={`text-sm font-semibold ${theme.text}`}>Gradient Effect</span>
+                                                <label className="relative inline-flex items-center cursor-pointer">
+                                                    <input type="checkbox" checked={useGradient} onChange={(e) => setUseGradient(e.target.checked)} className="sr-only peer" />
+                                                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                                                </label>
+                                            </div>
+
+                                            {useGradient && (
+                                                <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+                                                    <div className="grid grid-cols-2 gap-3">
+                                                        <div className="flex items-center gap-2">
+                                                            <input type="color" value={gradientColor1} onChange={(e) => setGradientColor1(e.target.value)} className="w-8 h-8 rounded border-0 p-0" />
+                                                            <span className="text-[10px] font-mono text-gray-500 uppercase">{gradientColor1}</span>
+                                                        </div>
+                                                        <div className="flex items-center gap-2">
+                                                            <input type="color" value={gradientColor2} onChange={(e) => setGradientColor2(e.target.value)} className="w-8 h-8 rounded border-0 p-0" />
+                                                            <span className="text-[10px] font-mono text-gray-500 uppercase">{gradientColor2}</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <div className="flex justify-between text-[10px] font-medium text-gray-400">
+                                                            <span>Angle</span>
+                                                            <span>{gradientAngle}°</span>
+                                                        </div>
+                                                        <input type="range" min="0" max="360" value={gradientAngle} onChange={(e) => setGradientAngle(Number(e.target.value))} className="w-full h-1.5 accent-amber-500 rounded-full appearance-none bg-black/10" />
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
+                                    </div>
+                                </div>
 
-                                        {useGradient && (
-                                            <div className="space-y-3 pl-4 border-l-2 border-blue-200">
-                                                <div className="flex gap-4">
-                                                    <div className="flex-1">
-                                                        <label className="block text-sm font-medium text-gray-700 mb-1">Color 1</label>
-                                                        <div className="flex items-center border border-gray-300 rounded-lg p-1 h-[42px]">
-                                                            <input
-                                                                type="color"
-                                                                value={gradientColor1}
-                                                                onChange={(e) => setGradientColor1(e.target.value)}
-                                                                className="w-full h-full rounded cursor-pointer border-none p-0 bg-transparent"
-                                                            />
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex-1">
-                                                        <label className="block text-sm font-medium text-gray-700 mb-1">Color 2</label>
-                                                        <div className="flex items-center border border-gray-300 rounded-lg p-1 h-[42px]">
-                                                            <input
-                                                                type="color"
-                                                                value={gradientColor2}
-                                                                onChange={(e) => setGradientColor2(e.target.value)}
-                                                                className="w-full h-full rounded cursor-pointer border-none p-0 bg-transparent"
-                                                            />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                                                        Angle: {gradientAngle}°
-                                                    </label>
-                                                    <input
-                                                        type="range"
-                                                        min="0"
-                                                        max="360"
-                                                        value={gradientAngle}
-                                                        onChange={(e) => setGradientAngle(Number(e.target.value))}
-                                                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                                                    />
-                                                </div>
+                                <div className="flex justify-end pt-6 border-t border-gray-100 dark:border-white/5">
+                                    <button
+                                        type="submit"
+                                        className={`px-10 py-3.5 ${theme.button} ${theme.buttonHover} text-white rounded-xl font-bold shadow-lg shadow-amber-500/20 flex items-center gap-2 transform active:scale-95 transition-all`}
+                                    >
+                                        <Save className="w-5 h-5" />
+                                        {initialValues ? "Update Text" : "Add Text Element"}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+
+                        {(activeTab === 'image' || activeTab === 'sticker') && (
+                            <div className="space-y-4">
+                                {!imagePreview ? (
+                                    <label className={`flex flex-col items-center justify-center w-full h-64 border-2 border-dashed ${theme.border} rounded-2xl cursor-pointer hover:bg-black/5 transition-all`}>
+                                        <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                                            <Upload className={`w-10 h-10 ${theme.textSecondary} mb-4`} />
+                                            <p className="text-sm font-medium">Click to upload image</p>
+                                        </div>
+                                        <input type="file" className="hidden" accept="image/*" onChange={handleImageChange} />
+                                    </label>
+                                ) : (
+                                    <div className="space-y-4">
+                                        <div className="relative rounded-xl overflow-hidden border aspect-video bg-black/5 flex items-center justify-center">
+                                            <img src={imagePreview} className="max-h-full object-contain" alt="Preview" />
+                                            <button onClick={removeImage} className="absolute top-2 right-2 p-1.5 bg-red-500 text-white rounded-full hover:bg-red-600 transition shadow-lg"><X className="w-4 h-4" /></button>
+                                        </div>
+                                        {activeTab === 'image' && (
+                                            <div>
+                                                <label className={`block text-sm font-medium ${theme.text} mb-1`}>Field Name</label>
+                                                <input type="text" value={fieldName} onChange={(e) => setFieldName(e.target.value)} className={`w-full border ${theme.border} ${theme.input} rounded-xl px-4 py-2.5 outline-none`} placeholder="e.g. Profile Photo" />
                                             </div>
                                         )}
-                                    </div>
-
-                                    {/* Preview */}
-                                    <div className="mt-4 p-4 border rounded-lg bg-gray-50 flex items-center justify-center min-h-[100px] overflow-hidden">
-                                        <p
-                                            style={{
-                                                fontFamily: fontFamily,
-                                                fontSize: `${Math.min(fontSize, 40)}px`, // Cap preview size
-                                                color: useGradient ? 'transparent' : color,
-                                                backgroundImage: useGradient
-                                                    ? `linear-gradient(${gradientAngle}deg, ${gradientColor1}, ${gradientColor2})`
-                                                    : 'none',
-                                                WebkitBackgroundClip: useGradient ? 'text' : 'unset',
-                                                backgroundClip: useGradient ? 'text' : 'unset',
-                                                fontWeight: isBold ? 'bold' : 'normal',
-                                                fontStyle: isItalic ? 'italic' : 'normal',
-                                                textAlign: 'center',
-                                                wordBreak: 'break-word'
-                                            }}
-                                        >
-                                            {textValue || "Preview Text"}
-                                        </p>
-                                    </div>
-
-                                    {success && (
-                                        <div className="bg-green-100 text-green-700 p-3 rounded-lg flex items-center space-x-2">
-                                            <CheckCircle className="w-4 h-4" />
-                                            <span className="text-sm">{success}</span>
-                                        </div>
-                                    )}
-
-                                    <div className="flex justify-end pt-2">
-                                        <button
-                                            type="submit"
-                                            disabled={!textValue.trim()}
-                                            className={`w-full px-4 py-3 ${theme.button} ${theme.buttonHover} rounded-xl font-medium transition-colors disabled:opacity-50`}
-                                        >
-                                            Add Text
-                                        </button>
-                                    </div>
-                                </form>
-                            ) : activeTab === 'image' ? (
-                                <form onSubmit={handleImageSubmit} className="space-y-4">
-                                    {/* Field Name */}
-                                    <div>
-                                        <label className={`block text-sm font-medium ${theme.text} mb-1`}>Field Name (Label)</label>
-                                        <input
-                                            type="text"
-                                            value={fieldName}
-                                            onChange={(e) => setFieldName(e.target.value)}
-                                            className={`w-full border ${theme.border} ${theme.input} rounded-xl py-2.5 px-3 ${theme.inputFocus} outline-none transition`}
-                                            placeholder="e.g. Profile Photo, Logo"
-                                        />
-                                        <p className={`text-xs ${theme.textMuted} mt-1`}>This will be the label shown to users when editing.</p>
-                                    </div>
-
-                                    {/* Image Upload */}
-                                    <div>
-                                        <label className={`block text-sm font-medium ${theme.text} mb-2`}>Upload Image</label>
-                                        <div className="flex items-center justify-center w-full">
-                                            <label className={`flex flex-col items-center justify-center w-full h-48 border-2 border-dashed ${isDark ? 'border-amber-500/30 bg-amber-500/5 hover:bg-amber-500/10' : 'border-amber-400/50 bg-amber-50 hover:bg-amber-100'} rounded-xl cursor-pointer transition-colors`}>
-                                                {imagePreview ? (
-                                                    <div className="relative w-full h-full p-2">
-                                                        <img
-                                                            src={imagePreview}
-                                                            alt="Preview"
-                                                            className="w-full h-full object-contain"
-                                                        />
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => { e.preventDefault(); removeImage(); }}
-                                                            className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 shadow-md hover:bg-red-600 transition"
-                                                        >
-                                                            <X className="w-4 h-4" />
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                                                        <Upload className={`w-8 h-8 ${isDark ? 'text-amber-400' : 'text-amber-500'} mb-2`} />
-                                                        <p className={`mb-2 text-sm ${theme.text}`}>
-                                                            <span className="font-semibold">Click to upload</span>
-                                                        </p>
-                                                        <p className={`text-xs ${theme.textMuted}`}>PNG, JPG up to 5MB</p>
-                                                    </div>
-                                                )}
-                                                <input
-                                                    type="file"
-                                                    ref={fileInputRef}
-                                                    accept="image/*"
-                                                    onChange={handleImageChange}
-                                                    className="hidden"
-                                                />
-                                            </label>
+                                        <div className="flex justify-end pt-4">
+                                            <button
+                                                onClick={activeTab === 'image' ? handleImageSubmit : handleStickerSubmit}
+                                                disabled={isSubmitting}
+                                                className={`px-8 py-3 ${theme.button} text-white rounded-xl font-semibold shadow-lg disabled:opacity-50`}
+                                            >
+                                                {isSubmitting ? "Uploading..." : `Add ${activeTab}`}
+                                            </button>
                                         </div>
                                     </div>
-
-                                    {/* Feedback */}
-                                    {error && (
-                                        <div className="bg-red-100 text-red-700 p-3 rounded-lg flex items-center space-x-2">
-                                            <XCircle className="w-4 h-4" />
-                                            <span className="text-sm">{error}</span>
-                                        </div>
-                                    )}
-                                    {success && (
-                                        <div className="bg-green-100 text-green-700 p-3 rounded-lg flex items-center space-x-2">
-                                            <CheckCircle className="w-4 h-4" />
-                                            <span className="text-sm">{success}</span>
-                                        </div>
-                                    )}
-                                    {uploadProgress && (
-                                        <div className="bg-blue-100 text-blue-700 p-3 rounded-lg">
-                                            <span className="text-sm">{uploadProgress}</span>
-                                        </div>
-                                    )}
-
-                                    <div className="flex justify-end pt-2">
-                                        <button
-                                            type="submit"
-                                            disabled={isSubmitting || !imageFile}
-                                            className={`w-full px-4 py-3 ${theme.button} ${theme.buttonHover} rounded-xl font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2`}
-                                        >
-                                            {isSubmitting ? (
-                                                <>
-                                                    <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-current"></div>
-                                                    <span>Uploading...</span>
-                                                </>
-                                            ) : (
-                                                <span>Add Image</span>
-                                            )}
-                                        </button>
-                                    </div>
-                                </form>
-                            ) : (
-                                <form onSubmit={handleStickerSubmit} className="space-y-4">
-                                    <div className={`${isDark ? 'bg-amber-500/10 border-amber-500/20' : 'bg-amber-50 border-amber-100'} border rounded-xl p-3 mb-4`}>
-                                        <p className={`text-sm ${isDark ? 'text-amber-400' : 'text-amber-800'} flex items-start gap-2`}>
-                                            <StickerIcon className="w-4 h-4 mt-0.5" />
-                                            Stickers are decorative overlays that sit on top of other elements. They don't have field names because they aren't meant to be edited by users.
-                                        </p>
-                                    </div>
-
-                                    {/* Sticker Upload */}
-                                    <div>
-                                        <label className={`block text-sm font-medium ${theme.text} mb-2`}>Upload Sticker</label>
-                                        <div className="flex items-center justify-center w-full">
-                                            <label className={`flex flex-col items-center justify-center w-full h-48 border-2 border-dashed ${isDark ? 'border-amber-500/30 bg-amber-500/5 hover:bg-amber-500/10' : 'border-amber-400/50 bg-amber-50 hover:bg-amber-100'} rounded-xl cursor-pointer transition-colors`}>
-                                                {imagePreview ? (
-                                                    <div className="relative w-full h-full p-2">
-                                                        <img
-                                                            src={imagePreview}
-                                                            alt="Preview"
-                                                            className="w-full h-full object-contain"
-                                                        />
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => { e.preventDefault(); removeImage(); }}
-                                                            className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 shadow-md hover:bg-red-600 transition"
-                                                        >
-                                                            <X className="w-4 h-4" />
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                                                        <Upload className={`w-8 h-8 ${isDark ? 'text-amber-400' : 'text-amber-500'} mb-2`} />
-                                                        <p className={`mb-2 text-sm ${theme.text}`}>
-                                                            <span className="font-semibold">Click to upload sticker</span>
-                                                        </p>
-                                                        <p className={`text-xs ${theme.textMuted}`}>PNG (transparent) recommended</p>
-                                                    </div>
-                                                )}
-                                                <input
-                                                    type="file"
-                                                    ref={fileInputRef}
-                                                    accept="image/*"
-                                                    onChange={handleImageChange}
-                                                    className="hidden"
-                                                />
-                                            </label>
-                                        </div>
-                                    </div>
-
-                                    {/* Feedback */}
-                                    {error && (
-                                        <div className="bg-red-500/10 text-red-500 p-3 rounded-xl flex items-center space-x-2">
-                                            <XCircle className="w-4 h-4" />
-                                            <span className="text-sm">{error}</span>
-                                        </div>
-                                    )}
-                                    {success && (
-                                        <div className="bg-green-500/10 text-green-500 p-3 rounded-xl flex items-center space-x-2">
-                                            <CheckCircle className="w-4 h-4" />
-                                            <span className="text-sm">{success}</span>
-                                        </div>
-                                    )}
-                                    {uploadProgress && (
-                                        <div className={`${isDark ? 'bg-amber-500/10 text-amber-400' : 'bg-amber-100 text-amber-700'} p-3 rounded-xl`}>
-                                            <span className="text-sm">{uploadProgress}</span>
-                                        </div>
-                                    )}
-
-                                    <div className="flex justify-end pt-2">
-                                        <button
-                                            type="submit"
-                                            disabled={isSubmitting || !imageFile}
-                                            className={`w-full px-4 py-3 ${theme.button} ${theme.buttonHover} rounded-xl font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2`}
-                                        >
-                                            {isSubmitting ? (
-                                                <>
-                                                    <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-current"></div>
-                                                    <span>Uploading...</span>
-                                                </>
-                                            ) : (
-                                                <span>Add Sticker</span>
-                                            )}
-                                        </button>
-                                    </div>
-                                </form>
-                            )}
-                        </div>
-                    </>
-                )}
-            </div>
-        </div >
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+        </StandardModal>
     );
 }
