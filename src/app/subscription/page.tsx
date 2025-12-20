@@ -10,96 +10,100 @@ import {
     Zap,
     Download,
     Layers,
-    Image,
     Sparkles,
     ArrowRight,
     Crown,
     Gift,
-    Rocket
+    Building2,
+    Clock,
+    BarChart3,
+    Users,
+    Code2,
+    Palette,
+    X
 } from "lucide-react";
 
 export default function PricingPage() {
     const { isDark, theme } = useTheme();
     const { user } = useAuth();
-    const [selectedDownloads, setSelectedDownloads] = useState<400 | 1000>(400);
-
-    const downloadPricing = {
-        400: { price: 90, perDownload: 0.225 },
-        1000: { price: 199, perDownload: 0.199 },
-    };
 
     const plans = [
         {
             id: "free",
             name: "Free",
-            description: "Perfect for trying out Campaigo",
-            price: 0,
-            currency: "₹",
-            period: "forever",
             icon: Gift,
+            price: "0",
+            period: "/ month",
+            description: "Perfect for trying out Campaigo",
             gradient: "from-gray-500 to-gray-600",
-            features: [
-                "200 campaign creations",
-                "Basic templates",
-                "Standard export quality",
-                "Community support",
-                "Watermark on exports",
-            ],
-            limits: {
-                campaigns: 200,
-            },
-            cta: "Start Free",
             popular: false,
+            features: [
+                { text: "Campaign creation (Free)", included: true },
+                { text: "Campaign validity: 1 month (auto-terminated)", included: true },
+                { text: "Up to 200 creations per campaign", included: true },
+                { text: "Standard export quality", included: true },
+                { text: "Templates (Coming Soon)", included: true, comingSoon: true },
+            ],
+            cta: "Start Free",
         },
         {
             id: "pro",
             name: "Pro",
-            description: "For creators who need more",
-            price: 9,
-            currency: "₹",
-            period: "per campaign",
             icon: Zap,
+            price: "29",
+            period: "/ Campaign (one-time)",
+            description: "Template-based monthly pricing",
             gradient: "from-amber-500 to-orange-500",
-            features: [
-                "Unlimited campaigns",
-                "Premium templates",
-                "High-quality exports",
-                "Priority support",
-                "No watermark",
-                "Custom fonts",
-                "API access",
-            ],
-            limits: {
-                campaigns: -1, // Unlimited
-            },
-            cta: "Go Pro",
             popular: true,
+            features: [
+                { text: "No campaign expiry", included: true },
+                { text: "500 creations FREE / month", included: true },
+                { text: "High-quality exports", included: true },
+                { text: "No watermark", included: true },
+                { text: "Campaign analytics", included: true },
+                { text: "Templates (Coming Soon)", included: true, comingSoon: true },
+            ],
+            extras: [
+                { label: "Extra Creations", value: "₹0.01 per creation (pay-as-you-go)" },
+                { label: "API integration", value: "Available" },
+                { label: "Templates Pricing", value: "Per template → Monthly billing (Coming Soon)" },
+            ],
+            cta: "Go Pro",
         },
         {
-            id: "pay_as_you_go",
-            name: "Pay As You Go",
-            description: "Pay only for downloads",
-            price: selectedDownloads === 400 ? 90 : 199,
-            currency: "₹",
-            period: `for ${selectedDownloads} downloads`,
-            icon: Download,
-            gradient: "from-emerald-500 to-teal-500",
-            features: [
-                "Unlimited campaigns",
-                "Premium templates",
-                "High-quality exports",
-                "Priority support",
-                "No watermark",
-                "Custom fonts",
-                "API access",
-                "Bulk download credits",
-            ],
-            limits: {
-                downloads: selectedDownloads,
-            },
-            cta: "Buy Credits",
+            id: "enterprise",
+            name: "Enterprise",
+            icon: Building2,
+            price: "999",
+            period: "/ month",
+            pricePrefix: "Starting at",
+            description: "For large teams and businesses",
+            gradient: "from-purple-500 to-indigo-600",
             popular: false,
+            features: [
+                { text: "Unlimited campaign creation", included: true },
+                { text: "No campaign expiry", included: true },
+                { text: "Unlimited teams", included: true },
+                { text: "10,000+ free creations / month", included: true },
+                { text: "₹0.01 per extra creation", included: true },
+                { text: "API & integrations", included: true },
+                { text: "White-label options", included: true },
+                { text: "Templates (Coming Soon – per template pricing)", included: true, comingSoon: true },
+            ],
+            cta: "Contact Sales",
         },
+    ];
+
+    const comparisonFeatures = [
+        { name: "Campaign Creation", free: "Free", pro: "₹29/campaign", enterprise: "Unlimited" },
+        { name: "Campaign Validity", free: "1 month", pro: "No expiry", enterprise: "No expiry" },
+        { name: "Creations per Campaign", free: "200", pro: "500 free + pay-as-you-go", enterprise: "10,000+ free" },
+        { name: "Export Quality", free: "Standard", pro: "High-quality", enterprise: "High-quality" },
+        { name: "Watermark", free: true, pro: false, enterprise: false },
+        { name: "Analytics", free: false, pro: true, enterprise: true },
+        { name: "API Access", free: false, pro: true, enterprise: true },
+        { name: "Teams", free: false, pro: false, enterprise: true },
+        { name: "White-label", free: false, pro: false, enterprise: true },
     ];
 
     return (
@@ -108,7 +112,7 @@ export default function PricingPage() {
             <div className="fixed inset-0 pointer-events-none">
                 <div className={`absolute inset-0 ${isDark ? "bg-[linear-gradient(to_right,#ffffff05_1px,transparent_1px),linear-gradient(to_bottom,#ffffff05_1px,transparent_1px)]" : "bg-[linear-gradient(to_right,#00000008_1px,transparent_1px),linear-gradient(to_bottom,#00000008_1px,transparent_1px)]"} bg-[size:60px_60px]`}></div>
                 <div className={`absolute top-0 left-1/4 w-[600px] h-[600px] ${isDark ? "bg-purple-500/10" : "bg-purple-500/5"} rounded-full blur-[150px]`}></div>
-                <div className={`absolute bottom-0 right-1/4 w-[500px] h-[500px] ${isDark ? "bg-blue-500/10" : "bg-blue-500/5"} rounded-full blur-[120px]`}></div>
+                <div className={`absolute bottom-0 right-1/4 w-[500px] h-[500px] ${isDark ? "bg-amber-500/10" : "bg-amber-500/5"} rounded-full blur-[120px]`}></div>
             </div>
 
             <Header />
@@ -125,12 +129,12 @@ export default function PricingPage() {
                             Choose Your Plan
                         </h1>
                         <p className={`text-lg ${theme.textSecondary} max-w-2xl mx-auto`}>
-                            Start free, upgrade when you need. No hidden fees, cancel anytime.
+                            Start free, pay only for what you use. No hidden fees, cancel anytime.
                         </p>
                     </div>
 
                     {/* Pricing Cards */}
-                    <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto mb-16">
+                    <div className="grid md:grid-cols-3 gap-6 max-w-6xl mx-auto mb-20">
                         {plans.map((plan) => (
                             <div
                                 key={plan.id}
@@ -153,55 +157,45 @@ export default function PricingPage() {
                                 <p className={`text-sm ${theme.textSecondary} mb-4`}>{plan.description}</p>
 
                                 <div className="mb-6">
+                                    {plan.pricePrefix && (
+                                        <span className={`text-sm ${theme.textMuted}`}>{plan.pricePrefix} </span>
+                                    )}
                                     <span className={`text-4xl font-bold ${theme.text}`}>
-                                        {plan.currency}{plan.price}
+                                        ₹{plan.price}
                                     </span>
-                                    <span className={`text-sm ${theme.textMuted} ml-2`}>
+                                    <span className={`text-sm ${theme.textMuted} ml-1`}>
                                         {plan.period}
                                     </span>
                                 </div>
 
-                                {/* Download Credits Selector for Pay As You Go */}
-                                {plan.id === "pay_as_you_go" && (
-                                    <div className="mb-6">
-                                        <p className={`text-xs ${theme.textMuted} mb-2`}>Select credits:</p>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <button
-                                                onClick={() => setSelectedDownloads(400)}
-                                                className={`p-3 rounded-xl border text-center transition-all ${selectedDownloads === 400
-                                                    ? (isDark ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400' : 'bg-emerald-50 border-emerald-500 text-emerald-700')
-                                                    : `${theme.card} ${theme.border} ${theme.textSecondary}`
-                                                    }`}
-                                            >
-                                                <div className="text-lg font-bold">400</div>
-                                                <div className="text-xs">₹90</div>
-                                            </button>
-                                            <button
-                                                onClick={() => setSelectedDownloads(1000)}
-                                                className={`p-3 rounded-xl border text-center transition-all ${selectedDownloads === 1000
-                                                    ? (isDark ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400' : 'bg-emerald-50 border-emerald-500 text-emerald-700')
-                                                    : `${theme.card} ${theme.border} ${theme.textSecondary}`
-                                                    }`}
-                                            >
-                                                <div className="text-lg font-bold">1000</div>
-                                                <div className="text-xs">₹199</div>
-                                            </button>
-                                        </div>
+                                <div className="mb-6">
+                                    <p className={`text-xs font-semibold ${theme.textSecondary} uppercase tracking-wider mb-3`}>Includes:</p>
+                                    <ul className="space-y-2.5">
+                                        {plan.features.map((feature, i) => (
+                                            <li key={i} className={`flex items-start gap-2 text-sm ${feature.comingSoon ? theme.textMuted : theme.textSecondary}`}>
+                                                <Check className={`w-4 h-4 flex-shrink-0 mt-0.5 ${feature.comingSoon ? 'text-gray-400' : 'text-emerald-500'}`} />
+                                                <span>
+                                                    {feature.text}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+
+                                {plan.extras && (
+                                    <div className={`mb-6 p-4 rounded-xl ${isDark ? 'bg-white/5' : 'bg-gray-50'} border ${theme.border}`}>
+                                        {plan.extras.map((extra, i) => (
+                                            <div key={i} className={`text-xs ${i > 0 ? 'mt-2 pt-2 border-t ' + theme.border : ''}`}>
+                                                <span className={`font-semibold ${theme.text}`}>{extra.label}:</span>
+                                                <span className={` ${theme.textSecondary} ml-1`}>{extra.value}</span>
+                                            </div>
+                                        ))}
                                     </div>
                                 )}
 
-                                <ul className="space-y-3 mb-6">
-                                    {plan.features.map((feature, i) => (
-                                        <li key={i} className={`flex items-center gap-2 text-sm ${theme.textSecondary}`}>
-                                            <Check className="w-4 h-4 text-emerald-500 flex-shrink-0" />
-                                            {feature}
-                                        </li>
-                                    ))}
-                                </ul>
-
                                 <Link
-                                    href={user ? "/dashboard" : "/auth/signup"}
-                                    className={`w-full flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition-all ${plan.popular
+                                    href={plan.id === 'enterprise' ? 'mailto:support@campaigo.com' : (user ? "/dashboard" : "/auth/signup")}
+                                    className={`w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-semibold transition-all ${plan.popular
                                         ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:opacity-90'
                                         : `${theme.buttonSecondary} border ${theme.border} ${theme.text} hover:${theme.bgSecondary}`
                                         }`}
@@ -213,6 +207,76 @@ export default function PricingPage() {
                         ))}
                     </div>
 
+                    {/* Comparison Table */}
+                    <div className="max-w-5xl mx-auto mb-20">
+                        <h2 className={`text-2xl font-bold ${theme.text} text-center mb-8`}>
+                            Compare Plans
+                        </h2>
+                        <div className={`${theme.cardSolid} border ${theme.border} rounded-2xl overflow-hidden`}>
+                            <div className="overflow-x-auto">
+                                <table className="w-full">
+                                    <thead className={`${isDark ? 'bg-white/5' : 'bg-gray-50'} border-b ${theme.border}`}>
+                                        <tr>
+                                            <th className={`text-left px-6 py-4 text-sm font-semibold ${theme.text}`}>Feature</th>
+                                            <th className={`text-center px-6 py-4 text-sm font-semibold ${theme.text}`}>
+                                                <Gift className="w-4 h-4 mx-auto mb-1 text-gray-500" />
+                                                Free
+                                            </th>
+                                            <th className={`text-center px-6 py-4 text-sm font-semibold ${theme.text}`}>
+                                                <Zap className="w-4 h-4 mx-auto mb-1 text-amber-500" />
+                                                Pro
+                                            </th>
+                                            <th className={`text-center px-6 py-4 text-sm font-semibold ${theme.text}`}>
+                                                <Building2 className="w-4 h-4 mx-auto mb-1 text-purple-500" />
+                                                Enterprise
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {comparisonFeatures.map((feature, i) => (
+                                            <tr key={i} className={`border-b ${theme.border} last:border-0`}>
+                                                <td className={`px-6 py-4 text-sm ${theme.text}`}>{feature.name}</td>
+                                                <td className="px-6 py-4 text-center">
+                                                    {typeof feature.free === 'boolean' ? (
+                                                        feature.free ? (
+                                                            <X className="w-4 h-4 mx-auto text-red-400" />
+                                                        ) : (
+                                                            <X className="w-4 h-4 mx-auto text-red-400" />
+                                                        )
+                                                    ) : (
+                                                        <span className={`text-sm ${theme.textSecondary}`}>{feature.free}</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-6 py-4 text-center">
+                                                    {typeof feature.pro === 'boolean' ? (
+                                                        feature.pro ? (
+                                                            <Check className="w-4 h-4 mx-auto text-emerald-500" />
+                                                        ) : (
+                                                            <X className="w-4 h-4 mx-auto text-red-400" />
+                                                        )
+                                                    ) : (
+                                                        <span className={`text-sm ${theme.textSecondary}`}>{feature.pro}</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-6 py-4 text-center">
+                                                    {typeof feature.enterprise === 'boolean' ? (
+                                                        feature.enterprise ? (
+                                                            <Check className="w-4 h-4 mx-auto text-emerald-500" />
+                                                        ) : (
+                                                            <X className="w-4 h-4 mx-auto text-red-400" />
+                                                        )
+                                                    ) : (
+                                                        <span className={`text-sm ${theme.textSecondary}`}>{feature.enterprise}</span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
                     {/* FAQ Section */}
                     <div className="max-w-3xl mx-auto">
                         <h2 className={`text-2xl font-bold ${theme.text} text-center mb-8`}>
@@ -221,20 +285,24 @@ export default function PricingPage() {
                         <div className="space-y-4">
                             {[
                                 {
-                                    q: "What counts as a campaign creation?",
-                                    a: "Each time you create a new campaign template in the builder counts as one creation. Editing existing campaigns doesn't count."
+                                    q: "What happens after my free campaign expires?",
+                                    a: "Free campaigns are auto-terminated after 1 month. You can upgrade to Pro before expiry to keep your campaign permanently active."
                                 },
                                 {
-                                    q: "What are download credits?",
-                                    a: "Download credits are used when end-users download generated images from your campaign links. Each download uses one credit."
+                                    q: "What counts as a 'creation'?",
+                                    a: "A creation is counted each time an end-user generates and downloads a personalized image from your campaign link."
                                 },
                                 {
-                                    q: "Do unused credits expire?",
-                                    a: "No, your download credits never expire. Use them whenever you need."
+                                    q: "How does pay-as-you-go work?",
+                                    a: "With Pro, you get 500 free creations per month. After that, you're charged ₹0.01 per additional creation. Enterprise users get 10,000+ free creations."
                                 },
                                 {
-                                    q: "Can I upgrade or downgrade anytime?",
-                                    a: "Yes! You can change your plan at any time. Pro credits are calculated per campaign created."
+                                    q: "What are Templates?",
+                                    a: "Templates are pre-designed campaign layouts coming soon. They will have separate per-template monthly pricing."
+                                },
+                                {
+                                    q: "Can I upgrade anytime?",
+                                    a: "Yes! You can upgrade from Free to Pro or Enterprise at any time. Your data and campaigns will be preserved."
                                 },
                             ].map((faq, i) => (
                                 <div key={i} className={`${theme.cardSolid} border ${theme.border} rounded-xl p-5`}>

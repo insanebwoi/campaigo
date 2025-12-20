@@ -225,8 +225,8 @@ export default function AdminPage() {
                                 key={tab.id}
                                 onClick={() => setActiveTab(tab.id as any)}
                                 className={`flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium text-sm transition-all ${activeTab === tab.id
-                                        ? (isDark ? 'bg-white/10 text-white' : 'bg-gray-900 text-white')
-                                        : `${theme.textSecondary} hover:${theme.text}`
+                                    ? (isDark ? 'bg-white/10 text-white' : 'bg-gray-900 text-white')
+                                    : `${theme.textSecondary} hover:${theme.text}`
                                     }`}
                             >
                                 <tab.icon className="w-4 h-4" />
@@ -276,18 +276,18 @@ export default function AdminPage() {
                                         Plan Distribution
                                     </h3>
                                     <div className="space-y-3">
-                                        {['free', 'pro', 'pay_as_you_go'].map((plan) => {
+                                        {['free', 'pro', 'enterprise'].map((plan) => {
                                             const count = users.filter(u => (u.plan || 'free') === plan).length;
                                             const percentage = users.length > 0 ? Math.round((count / users.length) * 100) : 0;
                                             return (
                                                 <div key={plan} className="space-y-1">
                                                     <div className="flex justify-between text-sm">
-                                                        <span className={theme.textSecondary}>{plan.replace('_', ' ').toUpperCase()}</span>
+                                                        <span className={theme.textSecondary}>{plan.toUpperCase()}</span>
                                                         <span className={theme.text}>{count} ({percentage}%)</span>
                                                     </div>
                                                     <div className={`h-2 rounded-full ${isDark ? 'bg-white/10' : 'bg-gray-200'}`}>
                                                         <div
-                                                            className={`h-full rounded-full ${plan === 'pro' ? 'bg-amber-500' : plan === 'pay_as_you_go' ? 'bg-emerald-500' : 'bg-gray-500'}`}
+                                                            className={`h-full rounded-full ${plan === 'pro' ? 'bg-amber-500' : plan === 'enterprise' ? 'bg-purple-500' : 'bg-gray-500'}`}
                                                             style={{ width: `${percentage}%` }}
                                                         />
                                                     </div>
@@ -343,7 +343,7 @@ export default function AdminPage() {
                                                         >
                                                             <option value="free">Free</option>
                                                             <option value="pro">Pro</option>
-                                                            <option value="pay_as_you_go">Pay As You Go</option>
+                                                            <option value="enterprise">Enterprise</option>
                                                         </select>
                                                     </td>
                                                     <td className="px-6 py-4">
@@ -406,8 +406,8 @@ export default function AdminPage() {
                                                 <button
                                                     onClick={() => toggleTemplateActive(template.id, template.isActive || false)}
                                                     className={`flex-1 py-2 rounded-lg text-sm font-medium ${template.isActive
-                                                            ? (isDark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-emerald-50 text-emerald-700')
-                                                            : (isDark ? 'bg-amber-500/10 text-amber-400' : 'bg-amber-50 text-amber-700')
+                                                        ? (isDark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-emerald-50 text-emerald-700')
+                                                        : (isDark ? 'bg-amber-500/10 text-amber-400' : 'bg-amber-50 text-amber-700')
                                                         }`}
                                                 >
                                                     {template.isActive ? 'Active' : 'Activate'}
@@ -432,30 +432,48 @@ export default function AdminPage() {
                             <div className={`${theme.cardSolid} border ${theme.border} rounded-xl p-6`}>
                                 <h3 className={`font-semibold ${theme.text} mb-6`}>Current Pricing Structure</h3>
                                 <div className="grid md:grid-cols-3 gap-4">
-                                    <div className={`p-4 rounded-xl border ${theme.border} ${theme.card}`}>
+                                    <div className={`p-5 rounded-xl border ${theme.border} ${theme.card}`}>
                                         <div className="flex items-center gap-2 mb-3">
                                             <Gift className="w-5 h-5 text-gray-500" />
                                             <span className={`font-semibold ${theme.text}`}>Free</span>
                                         </div>
-                                        <p className={`text-2xl font-bold ${theme.text} mb-2`}>₹0</p>
-                                        <p className={`text-sm ${theme.textSecondary}`}>200 campaign creations limit</p>
+                                        <p className={`text-2xl font-bold ${theme.text} mb-1`}>₹0</p>
+                                        <p className={`text-xs ${theme.textMuted} mb-3`}>/ month</p>
+                                        <div className={`space-y-1 text-xs ${theme.textSecondary}`}>
+                                            <p>• Campaign validity: 1 month</p>
+                                            <p>• Up to 200 creations per campaign</p>
+                                            <p>• Standard export quality</p>
+                                        </div>
                                     </div>
-                                    <div className={`p-4 rounded-xl border border-amber-500/50 ${isDark ? 'bg-amber-500/5' : 'bg-amber-50'}`}>
+                                    <div className={`p-5 rounded-xl border border-amber-500/50 ${isDark ? 'bg-amber-500/5' : 'bg-amber-50'}`}>
                                         <div className="flex items-center gap-2 mb-3">
                                             <Zap className="w-5 h-5 text-amber-500" />
                                             <span className={`font-semibold ${theme.text}`}>Pro</span>
+                                            <span className="px-2 py-0.5 text-[10px] bg-amber-500 text-white rounded-full font-bold">POPULAR</span>
                                         </div>
-                                        <p className={`text-2xl font-bold ${theme.text} mb-2`}>₹9</p>
-                                        <p className={`text-sm ${theme.textSecondary}`}>Per campaign creation</p>
+                                        <p className={`text-2xl font-bold ${theme.text} mb-1`}>₹29</p>
+                                        <p className={`text-xs ${theme.textMuted} mb-3`}>/ Campaign (one-time)</p>
+                                        <div className={`space-y-1 text-xs ${theme.textSecondary}`}>
+                                            <p>• No campaign expiry</p>
+                                            <p>• 500 creations FREE / month</p>
+                                            <p>• ₹0.01 per extra creation</p>
+                                            <p>• High-quality exports, no watermark</p>
+                                            <p>• API integration available</p>
+                                        </div>
                                     </div>
-                                    <div className={`p-4 rounded-xl border ${theme.border} ${theme.card}`}>
+                                    <div className={`p-5 rounded-xl border ${theme.border} ${theme.card}`}>
                                         <div className="flex items-center gap-2 mb-3">
-                                            <Download className="w-5 h-5 text-emerald-500" />
-                                            <span className={`font-semibold ${theme.text}`}>Pay As You Go</span>
+                                            <Crown className="w-5 h-5 text-purple-500" />
+                                            <span className={`font-semibold ${theme.text}`}>Enterprise</span>
                                         </div>
-                                        <div className="space-y-1">
-                                            <p className={`text-sm ${theme.text}`}>400 downloads - ₹90</p>
-                                            <p className={`text-sm ${theme.text}`}>1000 downloads - ₹199</p>
+                                        <p className={`text-xs ${theme.textMuted}`}>Starting at</p>
+                                        <p className={`text-2xl font-bold ${theme.text} mb-1`}>₹999</p>
+                                        <p className={`text-xs ${theme.textMuted} mb-3`}>/ month</p>
+                                        <div className={`space-y-1 text-xs ${theme.textSecondary}`}>
+                                            <p>• Unlimited campaigns</p>
+                                            <p>• 10,000+ free creations / month</p>
+                                            <p>• Unlimited teams</p>
+                                            <p>• White-label options</p>
                                         </div>
                                     </div>
                                 </div>

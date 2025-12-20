@@ -5,7 +5,7 @@ export interface UserProfile {
     photoURL: string | null;
     subscription?: Subscription;
     role?: 'user' | 'admin';
-    plan?: 'free' | 'pro' | 'pay_as_you_go';
+    plan?: 'free' | 'pro' | 'enterprise';
     usage?: UserUsage;
 }
 
@@ -17,7 +17,7 @@ export interface UserUsage {
 }
 
 export interface Subscription {
-    plan: 'pro' | 'free' | 'pay_as_you_go';
+    plan: 'pro' | 'free' | 'enterprise';
     status: 'active' | 'inactive' | 'expired';
     expiry: number; // Timestamp
     downloadCredits?: number;
