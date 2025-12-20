@@ -64,11 +64,15 @@ export default function Dashboard() {
         fetchCampaigns();
     }, [user]);
 
-    // Close dropdown when clicking outside
+    // Close dropdown when clicking outside (but not deleteConfirm - that has its own timeout)
     useEffect(() => {
-        const handleClickOutside = () => {
-            setActiveDropdown(null);
-            setDeleteConfirm(null);
+        const handleClickOutside = (e: MouseEvent) => {
+            // Check if clicking on a delete button
+            const target = e.target as HTMLElement;
+            const isDeleteButton = target.closest('[data-delete-button]');
+            if (!isDeleteButton) {
+                setActiveDropdown(null);
+            }
         };
         document.addEventListener('click', handleClickOutside);
         return () => document.removeEventListener('click', handleClickOutside);
@@ -608,6 +612,7 @@ export default function Dashboard() {
                                                     Copy
                                                 </button>
                                                 <button
+                                                    data-delete-button
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         if (deleteConfirm === camp.id) {

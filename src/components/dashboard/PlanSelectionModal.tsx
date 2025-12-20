@@ -68,14 +68,17 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
                 createdAt: Date.now()
             });
 
-            // Create WhatsApp message
-            const message = `🎉 Pro Plan Request\n\n` +
-                `👤 User: ${user.displayName || user.email}\n` +
-                `📧 Email: ${user.email}\n` +
-                `🆔 User ID: ${user.uid}\n` +
-                `💰 Amount: ₹${AMOUNT}\n` +
-                `🔢 Last 4 digits: ${transactionId}\n` +
-                `📅 Date: ${new Date().toLocaleString('en-IN')}`;
+            // Create WhatsApp message with standard Unicode symbols
+            const message = `━━━━━━━━━━━━━━━━━━━━\n` +
+                `    PRO PLAN REQUEST\n` +
+                `━━━━━━━━━━━━━━━━━━━━\n\n` +
+                `❙i❙ User: ${user.displayName || user.email}\n` +
+                `❙@❙ Email: ${user.email}\n` +
+                `❙#❙ User ID: ${user.uid}\n` +
+                `❙₹❙ Amount: ₹${AMOUNT}\n` +
+                `❙*❙ Transaction: ****${transactionId}\n` +
+                `❙◷❙ Date: ${new Date().toLocaleString('en-IN')}\n\n` +
+                `━━━━━━━━━━━━━━━━━━━━`;
 
             const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 
