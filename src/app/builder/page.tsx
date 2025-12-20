@@ -42,7 +42,7 @@ import { uploadToStorage } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { db } from "@/lib/firebase";
-import { collection, addDoc, getDocs, doc, getDoc, updateDoc } from "firebase/firestore";
+import { collection, addDoc, getDocs, doc, getDoc, updateDoc, query, where } from "firebase/firestore";
 import { Campaign, CampaignElement, Template } from "@/types";
 import { FabricCanvasHandle } from "@/components/builder/FabricCanvas";
 import toast from "react-hot-toast";
@@ -241,6 +241,38 @@ function BuilderContent() {
 
                 const docRef = await addDoc(collection(db, "campaigns"), campaignData);
                 setSavedCampaignId(docRef.id);
+
+                // If Pro plan, mark one Pro credit as used
+                if (plan === 'pro') {
+                    try {
+                        // Find an unused approved Pro credit for this user
+                        const proRequestsQuery = query(
+                            collection(db, "proRequests"),
+                            where("userId", "==", user.uid),
+                            where("status", "==", "approved")
+                        );
+                        const proRequestsSnapshot = await getDocs(proRequestsQuery);
+
+                        // Find the first unused credit
+                        let unusedCreditId: string | null = null;
+                        proRequestsSnapshot.forEach((docSnap) => {
+                            if (!unusedCreditId && !docSnap.data().usedAt) {
+                                unusedCreditId = docSnap.id;
+                            }
+                        });
+
+                        // Mark it as used
+                        if (unusedCreditId) {
+                            await updateDoc(doc(db, "proRequests", unusedCreditId), {
+                                usedAt: Date.now(),
+                                usedForCampaignId: docRef.id
+                            });
+                        }
+                    } catch (proError) {
+                        console.error("Error marking Pro credit as used:", proError);
+                        // Don't fail the save, just log the error
+                    }
+                }
 
                 const newUrl = `/builder?campaignId=${docRef.id}`;
                 window.history.pushState({ ...window.history.state, as: newUrl, url: newUrl }, '', newUrl);
