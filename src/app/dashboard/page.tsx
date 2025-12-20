@@ -18,6 +18,8 @@ import {
     Activity, Zap, Target, Award, Download, Table, FileSpreadsheet
 } from "lucide-react";
 import BulkCreateModal from "@/components/dashboard/BulkCreateModal";
+import PlanSelectionModal from "@/components/dashboard/PlanSelectionModal";
+import { useRouter } from "next/navigation";
 
 export default function Dashboard() {
     const { user, logout } = useAuth();
@@ -30,6 +32,11 @@ export default function Dashboard() {
     const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
     const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
     const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+    const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
+    const router = useRouter();
+
+    // Check if user is enterprise
+    const isEnterprise = user?.plan === 'enterprise';
 
     const fetchCampaigns = async () => {
         if (!user) return;
@@ -224,13 +231,19 @@ export default function Dashboard() {
                                 <Table className="w-5 h-5 text-amber-500" />
                                 <span>Bulk Create</span>
                             </button>
-                            <Link
-                                href="/builder"
+                            <button
+                                onClick={() => {
+                                    if (isEnterprise) {
+                                        router.push('/builder');
+                                    } else {
+                                        setIsPlanModalOpen(true);
+                                    }
+                                }}
                                 className={`inline-flex items-center justify-center gap-2 ${theme.button} ${theme.buttonHover} px-6 py-3 rounded-xl font-semibold transition-all shadow-lg hover:shadow-xl hover:scale-105`}
                             >
                                 <Plus className="w-5 h-5" />
                                 <span>Create Campaign</span>
-                            </Link>
+                            </button>
                         </div>
                     </div>
 
@@ -510,115 +523,82 @@ export default function Dashboard() {
                                                 <h3 className={`font-semibold ${theme.text} truncate`}>
                                                     {camp.name || "Untitled Campaign"}
                                                 </h3>
-                                                <p className={`text-xs ${theme.textMuted} mt-1`}>
-                                                    {new Date(camp.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                                                </p>
-                                            </div>
-
-                                            {/* Actions Dropdown */}
-                                            <div className="relative">
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        setActiveDropdown(activeDropdown === camp.id ? null : camp.id);
-                                                        setDeleteConfirm(null);
-                                                    }}
-                                                    className={`p-2 rounded-lg ${theme.cardHover} ${theme.textSecondary} hover:${theme.text} transition-all`}
-                                                >
-                                                    <MoreVertical className="w-4 h-4" />
-                                                </button>
-
-                                                {activeDropdown === camp.id && (
-                                                    <div
-                                                        className={`absolute right-0 top-full mt-1 w-48 ${theme.modal} border ${theme.border} rounded-xl shadow-2xl z-20 py-1 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200`}
-                                                        onClick={(e) => e.stopPropagation()}
-                                                    >
-                                                        <Link
-                                                            href={`/builder?campaignId=${camp.id}`}
-                                                            className={`flex items-center gap-3 px-4 py-2.5 ${theme.textSecondary} hover:${theme.text} ${theme.cardHover} transition-colors`}
-                                                        >
-                                                            <Edit className="w-4 h-4" />
-                                                            <span className="text-sm">Edit Campaign</span>
-                                                        </Link>
-                                                        <Link
-                                                            href={`/c?id=${camp.id}`}
-                                                            target="_blank"
-                                                            className={`flex items-center gap-3 px-4 py-2.5 ${theme.textSecondary} hover:${theme.text} ${theme.cardHover} transition-colors`}
-                                                        >
-                                                            <ExternalLink className="w-4 h-4" />
-                                                            <span className="text-sm">View Public Page</span>
-                                                        </Link>
-                                                        <button
-                                                            onClick={() => handleCopyLink(camp.id)}
-                                                            className={`w-full flex items-center gap-3 px-4 py-2.5 ${theme.textSecondary} hover:${theme.text} ${theme.cardHover} transition-colors`}
-                                                        >
-                                                            <Copy className="w-4 h-4" />
-                                                            <span className="text-sm">Copy Link</span>
-                                                        </button>
-                                                        <div className={`my-1 h-px ${theme.divider}`}></div>
-
-                                                        {deleteConfirm === camp.id ? (
-                                                            <div className="px-4 py-2">
-                                                                <p className={`text-xs ${theme.textMuted} mb-2`}>Delete this campaign?</p>
-                                                                <div className="flex gap-2">
-                                                                    <button
-                                                                        onClick={() => handleDelete(camp.id)}
-                                                                        className="flex-1 px-3 py-1.5 bg-red-500 text-white text-xs font-medium rounded-lg hover:bg-red-600 transition-colors"
-                                                                    >
-                                                                        Delete
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => setDeleteConfirm(null)}
-                                                                        className={`flex-1 px-3 py-1.5 ${theme.buttonSecondary} border ${theme.border} text-xs font-medium rounded-lg transition-colors ${theme.textSecondary}`}
-                                                                    >
-                                                                        Cancel
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-                                                        ) : (
-                                                            <button
-                                                                onClick={() => setDeleteConfirm(camp.id)}
-                                                                className={`w-full flex items-center gap-3 px-4 py-2.5 text-red-500 hover:bg-red-500/10 transition-colors`}
-                                                            >
-                                                                <Trash2 className="w-4 h-4" />
-                                                                <span className="text-sm">Delete</span>
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                )}
+                                                <div className="flex items-center gap-2 mt-1">
+                                                    <p className={`text-xs ${theme.textMuted}`}>
+                                                        {new Date(camp.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                                    </p>
+                                                    {camp.plan === 'free' && camp.expiresAt && (
+                                                        <span className={`text-[10px] px-1.5 py-0.5 rounded ${Date.now() > camp.expiresAt ? 'bg-red-500/10 text-red-500' : isDark ? 'bg-amber-500/10 text-amber-400' : 'bg-amber-50 text-amber-600'}`}>
+                                                            {Date.now() > camp.expiresAt ? 'Expired' : `Exp: ${new Date(camp.expiresAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
                                         </div>
 
-                                        {/* Views Count */}
-                                        {camp.views !== undefined && camp.views > 0 && (
-                                            <div className={`flex items-center gap-1.5 mb-2 ${theme.textMuted}`}>
-                                                <Eye className="w-3.5 h-3.5" />
-                                                <span className="text-xs font-medium">{camp.views} {camp.views === 1 ? 'view' : 'views'}</span>
-                                            </div>
-                                        )}
-
-                                        {/* Tags */}
-                                        {camp.elements && camp.elements.filter(e => e.fieldName).length > 0 && (
-                                            <div className="flex flex-wrap gap-1 mt-3">
-                                                {camp.elements
-                                                    .filter(e => e.fieldName)
-                                                    .slice(0, 2)
-                                                    .map((e, i) => (
-                                                        <span
-                                                            key={i}
-                                                            className={`px-2 py-0.5 text-[10px] font-medium rounded-full ${isDark ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}
-                                                        >
-                                                            {e.fieldName}
-                                                        </span>
-                                                    ))
-                                                }
-                                                {camp.elements.filter(e => e.fieldName).length > 2 && (
-                                                    <span className={`text-[10px] ${theme.textMuted} px-1`}>
-                                                        +{camp.elements.filter(e => e.fieldName).length - 2}
+                                        {/* Stats Row */}
+                                        <div className="flex items-center gap-3 mb-3">
+                                            {camp.views !== undefined && camp.views > 0 && (
+                                                <div className={`flex items-center gap-1 ${theme.textMuted}`}>
+                                                    <Eye className="w-3 h-3" />
+                                                    <span className="text-xs">{camp.views}</span>
+                                                </div>
+                                            )}
+                                            {camp.downloads !== undefined && (
+                                                <div className={`flex items-center gap-1 ${camp.plan === 'free' && camp.downloadLimit && camp.downloads >= camp.downloadLimit ? 'text-red-500' : theme.textMuted}`}>
+                                                    <Download className="w-3 h-3" />
+                                                    <span className="text-xs">
+                                                        {camp.downloads}{camp.plan === 'free' && camp.downloadLimit ? `/${camp.downloadLimit}` : ''}
                                                     </span>
-                                                )}
-                                            </div>
-                                        )}
+                                                </div>
+                                            )}
+                                            {camp.plan && (
+                                                <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${camp.plan === 'pro' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white' : isDark ? 'bg-white/10 text-white/60' : 'bg-gray-100 text-gray-500'}`}>
+                                                    {camp.plan.toUpperCase()}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        {/* Action Buttons - Contained */}
+                                        <div className="flex items-center gap-1 pt-2 border-t border-gray-100 dark:border-white/5">
+                                            <Link
+                                                href={`/builder?campaignId=${camp.id}`}
+                                                className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg ${theme.bgTertiary} ${theme.textSecondary} hover:${theme.text} transition-all text-xs font-medium`}
+                                            >
+                                                <Edit className="w-3.5 h-3.5" />
+                                                Edit
+                                            </Link>
+                                            <Link
+                                                href={`/c/${camp.id}`}
+                                                target="_blank"
+                                                className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg ${theme.bgTertiary} ${theme.textSecondary} hover:${theme.text} transition-all text-xs font-medium`}
+                                            >
+                                                <ExternalLink className="w-3.5 h-3.5" />
+                                                View
+                                            </Link>
+                                            <button
+                                                onClick={(e) => { e.stopPropagation(); handleCopyLink(camp.id); }}
+                                                className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg ${theme.bgTertiary} ${theme.textSecondary} hover:${theme.text} transition-all text-xs font-medium`}
+                                            >
+                                                <Copy className="w-3.5 h-3.5" />
+                                                Copy
+                                            </button>
+                                            <button
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    if (deleteConfirm === camp.id) {
+                                                        handleDelete(camp.id);
+                                                    } else {
+                                                        setDeleteConfirm(camp.id);
+                                                        setTimeout(() => setDeleteConfirm(null), 3000);
+                                                    }
+                                                }}
+                                                className={`p-2 rounded-lg transition-all ${deleteConfirm === camp.id ? 'bg-red-500 text-white' : `${theme.bgTertiary} text-red-500 hover:bg-red-500/10`}`}
+                                                title={deleteConfirm === camp.id ? 'Click to confirm' : 'Delete'}
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             ))}
@@ -790,6 +770,11 @@ export default function Dashboard() {
                     isOpen={isBulkModalOpen}
                     onClose={() => setIsBulkModalOpen(false)}
                     campaigns={campaigns}
+                />
+                {/* Plan Selection Modal */}
+                <PlanSelectionModal
+                    isOpen={isPlanModalOpen}
+                    onClose={() => setIsPlanModalOpen(false)}
                 />
             </div>
         </ProtectedRoute>

@@ -58,6 +58,7 @@ function BuilderContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const campaignId = searchParams.get('campaignId');
+    const planParam = searchParams.get('plan') as 'free' | 'pro' | null;
 
     const [baseImage, setBaseImage] = useState<string | null>(null);
     const [templates, setTemplates] = useState<Template[]>([]);
@@ -204,6 +205,23 @@ function BuilderContent() {
                 setSavedCampaignId(targetId);
             } else {
                 campaignData.createdAt = Date.now();
+
+                // Set plan info for new campaigns
+                const plan = planParam || 'free';
+                campaignData.plan = plan;
+
+                if (plan === 'free') {
+                    // Free plan: 200 creations, 1 month expiry
+                    campaignData.downloadLimit = 200;
+                    campaignData.downloads = 0;
+                    campaignData.expiresAt = Date.now() + (30 * 24 * 60 * 60 * 1000); // 30 days
+                } else {
+                    // Pro plan: 500 creations/month, no expiry
+                    campaignData.downloadLimit = 500;
+                    campaignData.downloads = 0;
+                    campaignData.expiresAt = null; // No expiry for Pro
+                }
+
                 const docRef = await addDoc(collection(db, "campaigns"), campaignData);
                 setSavedCampaignId(docRef.id);
 

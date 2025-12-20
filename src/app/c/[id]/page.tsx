@@ -454,7 +454,16 @@ function PreviewModal({
 }) {
     const [copied, setCopied] = useState(false);
 
+    // Check if campaign is blocked
+    const isExpired = !!(campaign.plan === 'free' && campaign.expiresAt && Date.now() > campaign.expiresAt);
+    const isDownloadLimitReached = !!(campaign.plan === 'free' && campaign.downloadLimit && (campaign.downloads || 0) >= campaign.downloadLimit);
+    const isBlocked = isExpired || isDownloadLimitReached;
+
     const handleDownload = async () => {
+        if (isBlocked) {
+            return; // Don't allow download
+        }
+
         if (generatedImage) {
             try {
                 // Convert data URL to blob for proper download (especially on mobile)
@@ -568,14 +577,30 @@ function PreviewModal({
 
                     {/* Action buttons */}
                     <div className="space-y-4">
+                        {/* Blocked Message */}
+                        {isBlocked && (
+                            <div className={`p-4 rounded-2xl ${isDark ? 'bg-red-500/10 border-red-500/20' : 'bg-red-50 border-red-100'} border text-center`}>
+                                <p className="text-red-500 font-semibold text-sm">
+                                    {isExpired
+                                        ? '⏰ This campaign has expired'
+                                        : '📊 Download limit reached (200/200)'}
+                                </p>
+                                <p className={`text-xs ${theme.textMuted} mt-1`}>
+                                    {isExpired
+                                        ? 'Free campaigns expire after 30 days. Contact the creator to upgrade.'
+                                        : 'This free campaign has reached its download limit. Contact the creator to upgrade.'}
+                                </p>
+                            </div>
+                        )}
+
                         <div className="flex flex-col sm:flex-row gap-3">
                             <button
                                 onClick={handleDownload}
-                                disabled={isGenerating || !generatedImage}
-                                className={`flex-[2] py-5 rounded-2xl ${theme.button} ${theme.buttonHover} font-bold shadow-xl hover:shadow-2xl hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:grayscale`}
+                                disabled={isGenerating || !generatedImage || isBlocked}
+                                className={`flex-[2] py-5 rounded-2xl ${isBlocked ? 'bg-gray-300 dark:bg-gray-700 cursor-not-allowed' : `${theme.button} ${theme.buttonHover} hover:shadow-2xl hover:-translate-y-0.5 active:translate-y-0`} font-bold shadow-xl transition-all flex items-center justify-center gap-3 disabled:opacity-50`}
                             >
                                 <Download className="w-6 h-6" />
-                                Download PNG
+                                {isBlocked ? 'Download Unavailable' : 'Download PNG'}
                             </button>
                             <div className="flex gap-3 flex-1">
                                 <button
