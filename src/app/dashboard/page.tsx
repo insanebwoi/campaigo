@@ -33,6 +33,7 @@ export default function Dashboard() {
     const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
     const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
     const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
+    const [selectedCampaignForBulk, setSelectedCampaignForBulk] = useState<Campaign | null>(null);
     const router = useRouter();
 
     // Check if user is enterprise
@@ -225,13 +226,6 @@ export default function Dashboard() {
                         </div>
                         <div className="flex flex-col sm:flex-row gap-3">
                             <button
-                                onClick={() => setIsBulkModalOpen(true)}
-                                className={`inline-flex items-center justify-center gap-2 ${theme.buttonSecondary} border ${theme.border} ${theme.text} px-6 py-3 rounded-xl font-semibold transition-all shadow-sm hover:shadow-md hover:scale-105`}
-                            >
-                                <Table className="w-5 h-5 text-amber-500" />
-                                <span>Bulk Create</span>
-                            </button>
-                            <button
                                 onClick={() => {
                                     if (isEnterprise) {
                                         router.push('/builder');
@@ -246,6 +240,35 @@ export default function Dashboard() {
                             </button>
                         </div>
                     </div>
+
+                    {/* Pro Campaign Banner - Show if user has Pro credits approved */}
+                    {user?.plan === 'pro' && (
+                        <div className={`mb-8 p-6 rounded-2xl border-2 border-amber-500/30 ${isDark ? 'bg-gradient-to-r from-amber-500/10 to-orange-500/10' : 'bg-gradient-to-r from-amber-50 to-orange-50'}`}>
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div className="flex items-start gap-4">
+                                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center shadow-lg">
+                                        <Zap className="w-7 h-7 text-white" />
+                                    </div>
+                                    <div>
+                                        <h3 className={`text-xl font-bold ${theme.text} mb-1`}>Pro Campaign Ready!</h3>
+                                        <p className={`text-sm ${theme.textMuted} mb-2`}>Your Pro plan is active. Create unlimited campaigns with premium features.</p>
+                                        <div className="flex flex-wrap gap-2 text-xs">
+                                            <span className={`px-2 py-1 rounded-full ${isDark ? 'bg-green-500/10 text-green-400' : 'bg-green-50 text-green-600'}`}>✓ No Expiry</span>
+                                            <span className={`px-2 py-1 rounded-full ${isDark ? 'bg-green-500/10 text-green-400' : 'bg-green-50 text-green-600'}`}>✓ 500 Creations/mo</span>
+                                            <span className={`px-2 py-1 rounded-full ${isDark ? 'bg-green-500/10 text-green-400' : 'bg-green-50 text-green-600'}`}>✓ High-Quality Exports</span>
+                                            <span className={`px-2 py-1 rounded-full ${isDark ? 'bg-green-500/10 text-green-400' : 'bg-green-50 text-green-600'}`}>✓ Bulk Creation</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <button
+                                    onClick={() => router.push('/builder?plan=pro')}
+                                    className="px-6 py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transition-all hover:scale-105 whitespace-nowrap"
+                                >
+                                    Setup Pro Campaign
+                                </button>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Enhanced Stats Cards */}
                     <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
@@ -560,44 +583,61 @@ export default function Dashboard() {
                                         </div>
 
                                         {/* Action Buttons - Contained */}
-                                        <div className="flex items-center gap-1 pt-2 border-t border-gray-100 dark:border-white/5">
-                                            <Link
-                                                href={`/builder?campaignId=${camp.id}`}
-                                                className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg ${theme.bgTertiary} ${theme.textSecondary} hover:${theme.text} transition-all text-xs font-medium`}
-                                            >
-                                                <Edit className="w-3.5 h-3.5" />
-                                                Edit
-                                            </Link>
-                                            <Link
-                                                href={`/c/${camp.id}`}
-                                                target="_blank"
-                                                className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg ${theme.bgTertiary} ${theme.textSecondary} hover:${theme.text} transition-all text-xs font-medium`}
-                                            >
-                                                <ExternalLink className="w-3.5 h-3.5" />
-                                                View
-                                            </Link>
-                                            <button
-                                                onClick={(e) => { e.stopPropagation(); handleCopyLink(camp.id); }}
-                                                className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg ${theme.bgTertiary} ${theme.textSecondary} hover:${theme.text} transition-all text-xs font-medium`}
-                                            >
-                                                <Copy className="w-3.5 h-3.5" />
-                                                Copy
-                                            </button>
-                                            <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    if (deleteConfirm === camp.id) {
-                                                        handleDelete(camp.id);
-                                                    } else {
-                                                        setDeleteConfirm(camp.id);
-                                                        setTimeout(() => setDeleteConfirm(null), 3000);
-                                                    }
-                                                }}
-                                                className={`p-2 rounded-lg transition-all ${deleteConfirm === camp.id ? 'bg-red-500 text-white' : `${theme.bgTertiary} text-red-500 hover:bg-red-500/10`}`}
-                                                title={deleteConfirm === camp.id ? 'Click to confirm' : 'Delete'}
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
+                                        <div className="flex flex-col gap-2 pt-2 border-t border-gray-100 dark:border-white/5">
+                                            <div className="flex items-center gap-1">
+                                                <Link
+                                                    href={`/builder?campaignId=${camp.id}`}
+                                                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg ${theme.bgTertiary} ${theme.textSecondary} hover:${theme.text} transition-all text-xs font-medium`}
+                                                >
+                                                    <Edit className="w-3.5 h-3.5" />
+                                                    Edit
+                                                </Link>
+                                                <Link
+                                                    href={`/c/${camp.id}`}
+                                                    target="_blank"
+                                                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg ${theme.bgTertiary} ${theme.textSecondary} hover:${theme.text} transition-all text-xs font-medium`}
+                                                >
+                                                    <ExternalLink className="w-3.5 h-3.5" />
+                                                    View
+                                                </Link>
+                                                <button
+                                                    onClick={(e) => { e.stopPropagation(); handleCopyLink(camp.id); }}
+                                                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg ${theme.bgTertiary} ${theme.textSecondary} hover:${theme.text} transition-all text-xs font-medium`}
+                                                >
+                                                    <Copy className="w-3.5 h-3.5" />
+                                                    Copy
+                                                </button>
+                                                <button
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        if (deleteConfirm === camp.id) {
+                                                            handleDelete(camp.id);
+                                                        } else {
+                                                            setDeleteConfirm(camp.id);
+                                                            setTimeout(() => setDeleteConfirm(null), 3000);
+                                                        }
+                                                    }}
+                                                    className={`p-2 rounded-lg transition-all ${deleteConfirm === camp.id ? 'bg-red-500 text-white' : `${theme.bgTertiary} text-red-500 hover:bg-red-500/10`}`}
+                                                    title={deleteConfirm === camp.id ? 'Click to confirm' : 'Delete'}
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+
+                                            {/* Bulk Create - Only for Pro campaigns or Enterprise users */}
+                                            {(camp.plan === 'pro' || isEnterprise) && (
+                                                <button
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setSelectedCampaignForBulk(camp);
+                                                        setIsBulkModalOpen(true);
+                                                    }}
+                                                    className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg ${isDark ? 'bg-amber-500/10 text-amber-400 hover:bg-amber-500/20' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'} transition-all text-xs font-medium`}
+                                                >
+                                                    <Table className="w-3.5 h-3.5" />
+                                                    Bulk Create
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -768,8 +808,12 @@ export default function Dashboard() {
                 {/* Bulk Create Modal */}
                 <BulkCreateModal
                     isOpen={isBulkModalOpen}
-                    onClose={() => setIsBulkModalOpen(false)}
-                    campaigns={campaigns}
+                    onClose={() => {
+                        setIsBulkModalOpen(false);
+                        setSelectedCampaignForBulk(null);
+                    }}
+                    campaigns={selectedCampaignForBulk ? [selectedCampaignForBulk] : campaigns}
+                    preSelectedCampaign={selectedCampaignForBulk}
                 />
                 {/* Plan Selection Modal */}
                 <PlanSelectionModal

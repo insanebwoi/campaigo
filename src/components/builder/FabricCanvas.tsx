@@ -2040,7 +2040,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                             className={`w-full flex items-center gap-3 px-4 py-2.5 ${isDark ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30' : 'bg-emerald-600 text-white hover:bg-emerald-700'} rounded-xl font-medium transition text-sm`}
                         >
                             <Download className="w-4 h-4" />
-                            Export PNG
+                            Share / Export
                         </button>
                         <button
                             onClick={deleteSelectedElement}

@@ -15,6 +15,7 @@ interface BulkCreateModalProps {
     isOpen: boolean;
     onClose: () => void;
     campaigns: Campaign[];
+    preSelectedCampaign?: Campaign | null;
 }
 
 interface GeneratedImage {
@@ -25,7 +26,7 @@ interface GeneratedImage {
     fields: Record<string, string>;
 }
 
-export default function BulkCreateModal({ isOpen, onClose, campaigns }: BulkCreateModalProps) {
+export default function BulkCreateModal({ isOpen, onClose, campaigns, preSelectedCampaign }: BulkCreateModalProps) {
     const { isDark, theme } = useTheme();
     const [step, setStep] = useState(1);
     const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
@@ -38,6 +39,15 @@ export default function BulkCreateModal({ isOpen, onClose, campaigns }: BulkCrea
     const [elements, setElements] = useState<CampaignElement[]>([]);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const canvasRef = useRef<FabricCanvasHandle>(null);
+
+    // Auto-select campaign if pre-selected
+    useEffect(() => {
+        if (preSelectedCampaign && isOpen) {
+            setSelectedCampaign(preSelectedCampaign);
+            // Skip to step 2 if campaign is pre-selected
+            setStep(2);
+        }
+    }, [preSelectedCampaign, isOpen]);
 
     // Reset state when modal closes
     useEffect(() => {
