@@ -742,14 +742,14 @@ function PublicPageContent() {
         setShowPreview(true);
         setIsGenerating(true);
 
-        // Optimized delays - faster on all devices
+        // Longer delays for reliable canvas rendering on all devices
         const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 768;
-        const baseDelay = isMobile ? 400 : 200;
-        const initialDelay = isMobile ? 800 : 400;
+        const baseDelay = isMobile ? 600 : 300;
+        const initialDelay = isMobile ? 2000 : 1000; // Longer initial delay for canvas to fully render
 
         // Wait for elements to update and canvas to render
         let attempts = 0;
-        const maxAttempts = isMobile ? 25 : 15;
+        const maxAttempts = isMobile ? 40 : 25;
 
         const tryCapture = () => {
             attempts++;
@@ -767,7 +767,6 @@ function PublicPageContent() {
         };
 
         // Initial delay to allow canvas to render with updated elements
-
         setTimeout(tryCapture, initialDelay);
     }, [captureCanvas]);
 
@@ -841,19 +840,18 @@ function PublicPageContent() {
         return (
             <div className={`min-h-screen ${theme.bg} flex flex-col`}>
                 <MinimalHeader />
-                {/* Off-screen canvas - always rendered */}
+                {/* Hidden canvas - rendered off-screen but visible for Fabric.js */}
                 <div
                     ref={canvasContainerRef}
-                    className="fixed"
                     style={{
-                        position: 'fixed',
-                        left: 0,
-                        top: 0,
-                        width: '100vw',
-                        height: '100vh',
-                        opacity: 0.01,
-                        pointerEvents: 'none',
-                        zIndex: -1
+                        position: 'absolute',
+                        left: '-9999px',
+                        top: '0px',
+                        width: '1200px',
+                        height: '1200px',
+                        overflow: 'hidden',
+                        visibility: 'visible',
+                        opacity: 1,
                     }}
                 >
                     <FabricCanvas
@@ -882,19 +880,18 @@ function PublicPageContent() {
         <div className={`min-h-screen ${theme.bg} flex flex-col`}>
             <MinimalHeader />
 
-            {/* Off-screen canvas - always rendered to allow generation */}
+            {/* Hidden canvas - rendered off-screen but visible to browser for proper Fabric.js rendering */}
             <div
                 ref={canvasContainerRef}
-                className="fixed"
                 style={{
-                    position: 'fixed',
-                    left: 0,
-                    top: 0,
-                    width: '100vw',
-                    height: '100vh',
-                    opacity: 0.01,
-                    pointerEvents: 'none',
-                    zIndex: -1
+                    position: 'absolute',
+                    left: '-9999px',
+                    top: '0px',
+                    width: '1200px',
+                    height: '1200px',
+                    overflow: 'hidden',
+                    visibility: 'visible',
+                    opacity: 1,
                 }}
             >
                 <FabricCanvas

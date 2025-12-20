@@ -63,7 +63,7 @@ export default function ApiManagementPage() {
         setIsLoading(true);
         try {
             const keysQuery = query(
-                collection(db, "apiKeys"),
+                collection(db, "api_keys"),
                 where("userId", "==", user.uid),
                 orderBy("createdAt", "desc")
             );
@@ -92,7 +92,7 @@ export default function ApiManagementPage() {
         if (!user || !newKeyName.trim()) return;
         try {
             const key = generateApiKey();
-            const docRef = await addDoc(collection(db, "apiKeys"), {
+            const docRef = await addDoc(collection(db, "api_keys"), {
                 userId: user.uid,
                 key,
                 name: newKeyName.trim(),
@@ -110,7 +110,7 @@ export default function ApiManagementPage() {
     const deleteApiKey = async (keyId: string) => {
         if (!confirm("Are you sure you want to delete this API key? This action cannot be undone.")) return;
         try {
-            await deleteDoc(doc(db, "apiKeys", keyId));
+            await deleteDoc(doc(db, "api_keys", keyId));
             setApiKeys(apiKeys.filter(k => k.id !== keyId));
         } catch (error) {
             console.error("Error deleting API key:", error);

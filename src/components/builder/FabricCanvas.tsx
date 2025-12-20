@@ -1700,8 +1700,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         }
     }, [fabricCanvas]);
 
-    // Mobile: Show Desktop Only message
-    if (isMobile) {
+    // Mobile: Show Desktop Only message (but allow rendering in readOnly mode for public page)
+    if (isMobile && !readOnly) {
         return (
             <div className="flex flex-col items-center justify-center min-h-[400px] p-6 text-center">
                 <div className={`${theme.cardSolid} rounded-3xl border ${theme.border} p-8 max-w-sm mx-auto shadow-xl`}>
