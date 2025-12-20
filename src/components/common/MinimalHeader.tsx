@@ -12,7 +12,7 @@ export default function MinimalHeader() {
         <header className={`py-4 px-4 sm:px-6 ${theme.bg}`}>
             <div className="max-w-7xl mx-auto flex items-center justify-between">
                 {/* Logo */}
-                <Link href="/" className="flex items-center">
+                <Link href="/" className="flex items-center gap-2">
                     <Image
                         src={isDark ? "/logo-dark.png" : "/logo-light.png"}
                         alt="Campaigo"
@@ -21,6 +21,9 @@ export default function MinimalHeader() {
                         className="h-6 sm:h-7 w-auto"
                         priority
                     />
+                    <span className={`px-1 py-0.5 rounded text-[8px] sm:text-[10px] font-bold uppercase tracking-wider ${isDark ? 'bg-amber-500/20 text-amber-500' : 'bg-amber-100 text-amber-700'} border ${isDark ? 'border-amber-500/30' : 'border-amber-200'}`}>
+                        Beta
+                    </span>
                 </Link>
 
                 {/* Theme Toggle */}

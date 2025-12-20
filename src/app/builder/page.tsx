@@ -69,7 +69,7 @@ function BuilderContent() {
     const [pendingSaveData, setPendingSaveData] = useState<{ elements: CampaignElement[], width: number, height: number } | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [isShareModalOpen, setIsShareModalOpen] = useState(false);
-    const [existingMetadata, setExistingMetadata] = useState<{ name?: string; description?: string; tags?: string[]; visibility?: 'public' | 'private' | 'link' }>({});
+    const [existingMetadata, setExistingMetadata] = useState<{ name?: string; description?: string; tags?: string[]; visibility?: 'public' | 'private' | 'link'; customSlug?: string }>({});
     const [savedCampaignId, setSavedCampaignId] = useState<string | null>(null);
     const fabricCanvasRef = useRef<FabricCanvasHandle | null>(null);
 
@@ -116,7 +116,8 @@ function BuilderContent() {
                         name: data.name,
                         description: data.description,
                         tags: data.tags,
-                        visibility: data.visibility
+                        visibility: data.visibility,
+                        customSlug: data.customSlug
                     });
                 } else {
                     toast.error("Campaign not found");
@@ -160,7 +161,8 @@ function BuilderContent() {
         if (previewUrl) setPreviewUrl(previewUrl);
 
         // If it's a silent auto-save, we don't open the modal
-        if (silent && campaignId) {
+        const targetId = campaignId || savedCampaignId;
+        if (silent && targetId) {
             // Direct save to firebase without showing modal
             handleFinalSave(existingMetadata as any, true);
         } else if (!silent) {
@@ -172,11 +174,11 @@ function BuilderContent() {
         setIsMetadataModalOpen(true);
     };
 
-    const handleFinalSave = async (metadata: { name: string; description: string; tags: string[]; visibility: 'public' | 'private' | 'link' }, isSilent = false) => {
+    const handleFinalSave = async (metadata: { name: string; description: string; tags: string[]; visibility: 'public' | 'private' | 'link'; customSlug?: string }, isSilent = false) => {
         if (!user || !baseImage || !pendingSaveData) return;
 
         try {
-            const campaignData: Partial<Campaign> = {
+            const campaignData: any = {
                 userId: user.uid,
                 name: metadata.name,
                 description: metadata.description,
@@ -187,11 +189,19 @@ function BuilderContent() {
                 canvasWidth: pendingSaveData.width,
                 canvasHeight: pendingSaveData.height,
                 allowDynamicInput: true,
+                updatedAt: Date.now(),
             };
 
-            if (campaignId) {
-                await updateDoc(doc(db, "campaigns", campaignId), campaignData);
-                setSavedCampaignId(campaignId);
+            // Only add customSlug if it's not undefined/empty
+            if (metadata.customSlug) {
+                campaignData.customSlug = metadata.customSlug;
+            }
+
+            const targetId = campaignId || savedCampaignId;
+
+            if (targetId) {
+                await updateDoc(doc(db, "campaigns", targetId), campaignData);
+                setSavedCampaignId(targetId);
             } else {
                 campaignData.createdAt = Date.now();
                 const docRef = await addDoc(collection(db, "campaigns"), campaignData);
@@ -205,7 +215,8 @@ function BuilderContent() {
                 name: metadata.name,
                 description: metadata.description,
                 tags: metadata.tags,
-                visibility: metadata.visibility
+                visibility: metadata.visibility,
+                customSlug: metadata.customSlug
             });
 
             if (!isSilent) {
@@ -419,7 +430,9 @@ function BuilderContent() {
                         onClose={() => setIsMetadataModalOpen(false)}
                         onSave={handleFinalSave}
                         initialData={existingMetadata}
+                        campaignId={campaignId || savedCampaignId}
                         onExport={handleExportFromSettings}
+                        title="Settings"
                     />
 
                     <ShareCampaignModal
@@ -429,6 +442,7 @@ function BuilderContent() {
                         title={existingMetadata.name || 'Untitled Campaign'}
                         description={existingMetadata.description || ''}
                         previewUrl={previewUrl}
+                        customSlug={existingMetadata.customSlug}
                         onEdit={() => {
                             setIsShareModalOpen(false);
                             setIsMetadataModalOpen(true);

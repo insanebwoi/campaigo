@@ -20,17 +20,18 @@ export default function Header() {
     }, []);
 
     const navLinks = [
+        { href: "/", label: "Home" },
         { href: "/features", label: "Features" },
-        { href: "/api-docs", label: "Developers" },
+        { href: "/api-docs", label: "Api" },
         { href: "/subscription", label: "Pricing" },
     ];
 
     return (
-        <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isScrolled ? `${theme.cardSolid} backdrop-blur-xl border-b ${theme.border}` : ""}`}>
+        <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isDark ? 'bg-[#0A0A0B]/80' : 'bg-white/80'} backdrop-blur-xl border-b ${theme.border}`}>
             <div className="max-w-7xl mx-auto px-6 py-4">
                 <div className="flex items-center justify-between">
                     {/* Logo */}
-                    <Link href="/" className="flex items-center group">
+                    <Link href="/" className="flex items-center gap-2 group">
                         <Image
                             src={isDark ? "/logo-dark.png" : "/logo-light.png"}
                             alt="Campaigo"
@@ -39,10 +40,13 @@ export default function Header() {
                             className="h-8 w-auto group-hover:opacity-80 transition-opacity"
                             priority
                         />
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${isDark ? 'bg-amber-500/20 text-amber-500' : 'bg-amber-100 text-amber-700'} border ${isDark ? 'border-amber-500/30' : 'border-amber-200'}`}>
+                            Beta
+                        </span>
                     </Link>
 
-                    {/* Desktop Nav Links */}
-                    <div className="hidden md:flex items-center gap-1">
+                    {/* Desktop Nav Links - Centered */}
+                    <div className="hidden md:flex absolute left-1/2 -translate-x-1/2 items-center gap-1">
                         {navLinks.map((link) => (
                             <Link
                                 key={link.href}

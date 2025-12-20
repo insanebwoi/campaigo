@@ -13,7 +13,7 @@ export default function Footer() {
                 <div className="grid md:grid-cols-4 gap-8 mb-8">
                     {/* Logo & Description */}
                     <div className="md:col-span-2">
-                        <Link href="/" className="flex items-center gap-2 mb-4">
+                        <Link href="/" className="flex items-center gap-3 mb-4">
                             <Image
                                 src={isDark ? "/logo-dark.png" : "/logo-light.png"}
                                 alt="Campaigo"
@@ -21,6 +21,9 @@ export default function Footer() {
                                 height={40}
                                 className="h-8 w-auto"
                             />
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${isDark ? 'bg-amber-500/20 text-amber-500' : 'bg-amber-100 text-amber-700'} border ${isDark ? 'border-amber-500/30' : 'border-amber-200'}`}>
+                                Beta
+                            </span>
                         </Link>
                         <p className={`${theme.textSecondary} text-sm max-w-sm`}>
                             Create dynamic, personalized campaign images with our powerful visual editor. Share via unique links and let your audience generate custom graphics instantly.
@@ -38,9 +41,9 @@ export default function Footer() {
                         </ul>
                     </div>
 
-                    {/* Developers */}
+                    {/* Api */}
                     <div>
-                        <h4 className={`font-semibold ${theme.text} mb-4`}>Developers</h4>
+                        <h4 className={`font-semibold ${theme.text} mb-4`}>Api</h4>
                         <ul className={`space-y-2 text-sm ${theme.textSecondary}`}>
                             <li><Link href="/api-docs" className={`hover:${theme.text} transition-colors`}>API Documentation</Link></li>
                             <li><Link href="/dashboard/api" className={`hover:${theme.text} transition-colors`}>Manage API Keys</Link></li>

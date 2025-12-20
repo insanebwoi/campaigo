@@ -12,6 +12,7 @@ interface ShareCampaignModalProps {
     description: string;
     previewUrl: string | null;
     onEdit: () => void;
+    customSlug?: string;
 }
 
 export default function ShareCampaignModal({
@@ -21,7 +22,8 @@ export default function ShareCampaignModal({
     title,
     description,
     previewUrl,
-    onEdit
+    onEdit,
+    customSlug
 }: ShareCampaignModalProps) {
     const { isDark, theme } = useTheme();
     const [copied, setCopied] = useState(false);
@@ -29,9 +31,10 @@ export default function ShareCampaignModal({
 
     React.useEffect(() => {
         if (typeof window !== 'undefined') {
-            setShareLink(`${window.location.origin}/c?id=${campaignId}`);
+            const finalId = customSlug || campaignId;
+            setShareLink(`${window.location.origin}/c/${finalId}`);
         }
-    }, [campaignId]);
+    }, [campaignId, customSlug]);
 
     if (!isOpen) return null;
 

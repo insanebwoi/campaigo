@@ -32,6 +32,8 @@ import {
   CheckCircle2,
   Image
 } from "lucide-react";
+import Header from "@/components/common/Header";
+import { useTheme } from "@/context/ThemeContext";
 
 // Custom hook for scroll reveal animations
 function useScrollReveal() {
@@ -57,7 +59,7 @@ function useScrollReveal() {
 export default function Home() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [activeTestimonial, setActiveTestimonial] = useState(0);
-  const [isDark, setIsDark] = useState(true);
+  const { isDark, theme: globalTheme } = useTheme();
 
   // Initialize scroll reveal
   useScrollReveal();
@@ -150,27 +152,27 @@ export default function Home() {
 
   const trustedBy = ["TechFlow", "CreativeHub", "BrandX", "DesignCo", "MediaPro"];
 
-  // Theme colors
+  // Theme colors - Derived from global theme context
   const theme = {
-    bg: isDark ? "bg-[#0A0A0B]" : "bg-white",
-    bgSecondary: isDark ? "bg-[#111113]" : "bg-gray-50",
-    bgTertiary: isDark ? "bg-[#0D0D0F]" : "bg-gray-100",
-    text: isDark ? "text-white" : "text-gray-900",
-    textSecondary: isDark ? "text-gray-400" : "text-gray-600",
-    textMuted: isDark ? "text-gray-500" : "text-gray-500",
-    border: isDark ? "border-white/5" : "border-gray-200",
-    borderHover: isDark ? "border-white/10" : "border-gray-300",
-    card: isDark ? "bg-white/[0.02]" : "bg-white",
-    cardHover: isDark ? "bg-white/[0.04]" : "bg-gray-50",
-    nav: isDark ? "bg-[#0A0A0B]/95" : "bg-white/95",
+    bg: globalTheme.bg,
+    bgSecondary: globalTheme.bgSecondary,
+    bgTertiary: globalTheme.bgTertiary,
+    text: globalTheme.text,
+    textSecondary: globalTheme.textSecondary,
+    textMuted: globalTheme.textMuted,
+    border: globalTheme.border,
+    borderHover: globalTheme.borderHover,
+    card: globalTheme.card,
+    cardHover: globalTheme.cardHover,
+    nav: globalTheme.nav,
     logoBox: isDark ? "bg-white" : "bg-gray-900",
     logoIcon: isDark ? "text-[#0A0A0B]" : "text-white",
-    button: isDark ? "bg-white text-[#0A0A0B]" : "bg-gray-900 text-white",
-    buttonHover: isDark ? "hover:bg-gray-100" : "hover:bg-gray-800",
-    buttonSecondary: isDark ? "bg-white/5 border-white/10" : "bg-gray-100 border-gray-200",
+    button: globalTheme.button,
+    buttonHover: globalTheme.buttonHover,
+    buttonSecondary: globalTheme.buttonSecondary,
     grid: isDark ? "bg-[linear-gradient(to_right,#ffffff05_1px,transparent_1px),linear-gradient(to_bottom,#ffffff05_1px,transparent_1px)]" : "bg-[linear-gradient(to_right,#00000008_1px,transparent_1px),linear-gradient(to_bottom,#00000008_1px,transparent_1px)]",
-    glow1: isDark ? "bg-purple-500/10" : "bg-purple-500/5",
-    glow2: isDark ? "bg-blue-500/10" : "bg-blue-500/5",
+    glow1: globalTheme.glow1,
+    glow2: globalTheme.glow2,
   };
 
   return (
@@ -182,58 +184,7 @@ export default function Home() {
         <div className={`absolute bottom-0 right-1/4 w-[500px] h-[500px] ${theme.glow2} rounded-full blur-[120px]`}></div>
       </div>
 
-      {/* Navbar */}
-      <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isScrolled ? `${theme.nav} backdrop-blur-xl border-b ${theme.border}` : ""}`}>
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            {/* Logo */}
-            <Link href="/" className="flex items-center group">
-              <NextImage
-                src={isDark ? "/logo-dark.png" : "/logo-light.png"}
-                alt="Campaigo"
-                width={140}
-                height={40}
-                className="h-8 w-auto group-hover:opacity-80 transition-opacity"
-                priority
-              />
-            </Link>
-
-            {/* Nav Links */}
-            <div className="hidden md:flex items-center gap-1">
-              {[
-                { href: "/features", label: "Features" },
-                { href: "/api-docs", label: "Developers" },
-                { href: "/subscription", label: "Pricing" },
-              ].map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`px-4 py-2 ${theme.textSecondary} hover:${theme.text} rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-all text-sm font-medium`}
-                >
-                  {link.label}
-                </Link>
-              ))}
-            </div>
-
-            {/* Theme Toggle & Auth */}
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => setIsDark(!isDark)}
-                className={`p-2.5 rounded-lg ${theme.buttonSecondary} border transition-colors`}
-                aria-label="Toggle theme"
-              >
-                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
-              <Link href="/auth/login" className={`${theme.textSecondary} hover:${theme.text} font-medium transition-colors text-sm`}>
-                Sign in
-              </Link>
-              <Link href="/auth/signup" className={`px-5 py-2.5 ${theme.button} ${theme.buttonHover} rounded-lg font-medium transition-all text-sm`}>
-                Get Started
-              </Link>
-            </div>
-          </div>
-        </div>
-      </nav>
+      <Header />
 
       {/* Hero Section */}
       <section className="relative pt-32 pb-24 px-6">
@@ -305,10 +256,10 @@ export default function Home() {
                 </div>
                 <div className={`flex-1 text-center text-xs ${theme.textMuted} font-medium`}>Campaign Builder</div>
               </div>
-              <div className={`aspect-[16/9] ${theme.bgTertiary} flex items-center justify-center p-8`}>
-                <div className="grid grid-cols-4 gap-4 w-full max-w-4xl">
-                  {/* Sidebar */}
-                  <div className={`${theme.bgSecondary} rounded-xl p-4 border ${theme.border}`}>
+              <div className={`aspect-[4/3] md:aspect-[16/9] ${theme.bgTertiary} flex items-center justify-center p-4 md:p-8`}>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 w-full max-w-4xl h-full">
+                  {/* Sidebar - Hidden on smallest screens or shown differently */}
+                  <div className={`hidden sm:block ${theme.bgSecondary} rounded-xl p-4 border ${theme.border} h-fit md:h-full`}>
                     <div className={`text-xs ${theme.textMuted} font-medium mb-4`}>Elements</div>
                     <div className="space-y-2">
                       {[{ icon: LayoutGrid, label: "Template" }, { icon: Target, label: "Text Field" }, { icon: Image, label: "Image" }, { icon: Globe, label: "Publish" }].map((item, i) => (
@@ -320,7 +271,7 @@ export default function Home() {
                     </div>
                   </div>
                   {/* Canvas */}
-                  <div className={`col-span-3 ${theme.bg} rounded-xl border ${theme.border} aspect-[4/3] flex items-center justify-center`}>
+                  <div className={`col-span-1 md:col-span-3 ${theme.bg} rounded-xl border ${theme.border} flex items-center justify-center min-h-[250px] md:min-h-0`}>
                     <div className="text-center space-y-4">
                       <div className={`w-16 h-16 ${theme.card} border ${theme.border} rounded-2xl mx-auto flex items-center justify-center`}>
                         <Layers className={`w-7 h-7 ${theme.textMuted}`} />
@@ -474,7 +425,7 @@ export default function Home() {
                 </div>
                 <div className={`text-xs ${theme.textMuted} font-medium ml-2`}>Terminal</div>
               </div>
-              <pre className={`p-6 text-sm ${theme.textSecondary} font-mono overflow-x-auto`}>
+              <pre className={`p-4 sm:p-6 text-[10px] sm:text-xs md:text-sm ${theme.textSecondary} font-mono overflow-x-auto whitespace-pre`}>
                 {`curl -X POST /api/campaigns/{id}/generate \\
   -H "x-api-key: cpg_your_key" \\
   -H "Content-Type: application/json" \\

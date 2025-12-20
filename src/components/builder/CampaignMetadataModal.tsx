@@ -1,27 +1,36 @@
 import React, { useState, useEffect } from "react";
-import { Save, Globe, Link2, Lock, Code2, BookOpen, Info, Copy, Check, Download, ChevronRight } from "lucide-react";
+import { Save, Globe, Link2, Lock, Code2, BookOpen, Info, Copy, Check, Download, ChevronRight, Loader2, AlertCircle } from "lucide-react";
+import { collection, query, where, getDocs, limit } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { useTheme } from "@/context/ThemeContext";
 import StandardModal from "../common/StandardModal";
 
 interface CampaignMetadataModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onSave: (metadata: { name: string; description: string; tags: string[]; visibility: 'public' | 'private' | 'link' }) => void;
+    onSave: (metadata: { name: string; description: string; tags: string[]; visibility: 'public' | 'private' | 'link'; customSlug?: string }) => void;
     initialData?: {
         name?: string;
         description?: string;
         tags?: string[];
         visibility?: 'public' | 'private' | 'link';
+        customSlug?: string;
     };
     onExport?: () => void;
+    campaignId?: string | null;
+    title?: string;
 }
 
-export default function CampaignMetadataModal({ isOpen, onClose, onSave, initialData, onExport }: CampaignMetadataModalProps) {
+export default function CampaignMetadataModal({ isOpen, onClose, onSave, initialData, onExport, campaignId, title }: CampaignMetadataModalProps) {
     const { isDark, theme } = useTheme();
     const [name, setName] = useState("");
     const [description, setDescription] = useState("");
     const [tags, setTags] = useState("");
     const [visibility, setVisibility] = useState<'public' | 'private' | 'link'>('public');
+    const [customSlug, setCustomSlug] = useState("");
+    const [isCheckingSlug, setIsCheckingSlug] = useState(false);
+    const [slugError, setSlugError] = useState<string | null>(null);
+    const [isSlugAvailable, setIsSlugAvailable] = useState<boolean | null>(null);
     const [activeTab, setActiveTab] = useState<'general' | 'developer'>('general');
     const [copied, setCopied] = useState(false);
 
@@ -31,8 +40,60 @@ export default function CampaignMetadataModal({ isOpen, onClose, onSave, initial
             setDescription(initialData.description || "");
             setTags(initialData.tags ? initialData.tags.join(", ") : "");
             setVisibility(initialData.visibility || 'public');
+            setCustomSlug(initialData.customSlug || "");
+            setIsSlugAvailable(null);
+            setSlugError(null);
         }
     }, [isOpen, initialData]);
+
+    // Fast Slug Availability Check with Debounce
+    useEffect(() => {
+        if (!customSlug || customSlug.length < 3) {
+            setIsSlugAvailable(null);
+            setSlugError(null);
+            return;
+        }
+
+        // Check if it's the same as the initial slug
+        if (initialData?.customSlug === customSlug) {
+            setIsSlugAvailable(true);
+            setSlugError(null);
+            return;
+        }
+
+        const timer = setTimeout(async () => {
+            setIsCheckingSlug(true);
+            try {
+                const q = query(
+                    collection(db, "campaigns"),
+                    where("customSlug", "==", customSlug),
+                    limit(1)
+                );
+                const snapshot = await getDocs(q);
+
+                if (!snapshot.empty) {
+                    // Check if it's the same document we are editing
+                    const docId = snapshot.docs[0].id;
+                    if (docId === campaignId) {
+                        setIsSlugAvailable(true);
+                        setSlugError(null);
+                    } else {
+                        setIsSlugAvailable(false);
+                        setSlugError("This link is already taken. Try another one.");
+                    }
+                } else {
+                    setIsSlugAvailable(true);
+                    setSlugError(null);
+                }
+            } catch (err) {
+                console.error("Error checking slug:", err);
+            } finally {
+                setIsCheckingSlug(false);
+            }
+        }, 500);
+
+        return () => clearTimeout(timer);
+    }, [customSlug, campaignId, initialData?.customSlug]);
 
     if (!isOpen) return null;
 
@@ -43,7 +104,8 @@ export default function CampaignMetadataModal({ isOpen, onClose, onSave, initial
             name,
             description,
             tags: tagsArray,
-            visibility
+            visibility,
+            customSlug: customSlug.trim() || undefined
         });
     };
 
@@ -57,6 +119,7 @@ export default function CampaignMetadataModal({ isOpen, onClose, onSave, initial
         <StandardModal
             isOpen={isOpen}
             onClose={onClose}
+            title={title}
         >
             <div className="flex flex-col h-full">
                 {/* Tabs */}
@@ -116,6 +179,45 @@ export default function CampaignMetadataModal({ isOpen, onClose, onSave, initial
                             />
                         </div>
 
+                        {/* Custom Slug */}
+                        <div>
+                            <div className="flex items-center justify-between mb-2">
+                                <label className={`block text-sm font-medium ${theme.text}`}>Custom Link Slug (Optional)</label>
+                                <span className={`text-[10px] ${theme.textMuted} uppercase tracking-wider`}>campaigo.com/c/your-slug</span>
+                            </div>
+                            <div className="relative">
+                                <div className={`absolute left-4 top-1/2 -translate-y-1/2 text-sm ${theme.textMuted} font-medium border-r ${theme.border} pr-3`}>
+                                    /c/
+                                </div>
+                                <input
+                                    type="text"
+                                    value={customSlug}
+                                    onChange={(e) => setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
+                                    className={`w-full border ${slugError ? 'border-red-500' : isSlugAvailable ? 'border-emerald-500' : theme.border} ${theme.input} rounded-xl pl-14 pr-12 py-3 ${theme.inputFocus} outline-none transition font-medium`}
+                                    placeholder="your-custom-slug"
+                                />
+                                <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                                    {isCheckingSlug ? (
+                                        <Loader2 className="w-5 h-5 animate-spin text-amber-500" />
+                                    ) : isSlugAvailable === true ? (
+                                        <Check className="w-5 h-5 text-emerald-500" />
+                                    ) : isSlugAvailable === false ? (
+                                        <AlertCircle className="w-5 h-5 text-red-500" />
+                                    ) : null}
+                                </div>
+                            </div>
+                            {slugError ? (
+                                <p className="text-[11px] text-red-500 mt-1.5 ml-1 flex items-center gap-1">
+                                    <AlertCircle className="w-3 h-3" />
+                                    {slugError}
+                                </p>
+                            ) : (
+                                <p className={`text-[11px] ${theme.textMuted} mt-2 ml-1`}>
+                                    Only lowercase letters, numbers, and dashes are allowed.
+                                </p>
+                            )}
+                        </div>
+
                         {/* Visibility */}
                         <div>
                             <label className={`block text-sm font-medium ${theme.text} mb-3`}>Visibility</label>
@@ -146,7 +248,8 @@ export default function CampaignMetadataModal({ isOpen, onClose, onSave, initial
                         <div className="pt-2 space-y-3">
                             <button
                                 type="submit"
-                                className={`w-full ${theme.button} ${theme.buttonHover} font-bold py-3.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2`}
+                                disabled={isCheckingSlug || isSlugAvailable === false}
+                                className={`w-full ${theme.button} ${theme.buttonHover} font-bold py-3.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2 disabled:opacity-50 disabled:grayscale disabled:cursor-not-allowed`}
                             >
                                 <Save className="w-5 h-5" />
                                 Save Changes
@@ -232,6 +335,6 @@ export default function CampaignMetadataModal({ isOpen, onClose, onSave, initial
                     </div>
                 )}
             </div>
-        </StandardModal>
+        </StandardModal >
     );
 }

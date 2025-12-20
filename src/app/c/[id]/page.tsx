@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { doc, getDoc, updateDoc, increment } from 'firebase/firestore';
+import { useParams, useSearchParams } from 'next/navigation';
+import { doc, getDoc, updateDoc, increment, query, collection, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Campaign, CampaignElement } from '@/types';
 import dynamic from 'next/dynamic';
@@ -614,8 +614,9 @@ function PreviewModal({
 }
 
 function PublicPageContent() {
+    const params = useParams();
+    const id = params.id as string;
     const searchParams = useSearchParams();
-    const id = searchParams.get('id');
     const [campaign, setCampaign] = useState<Campaign | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -636,6 +637,7 @@ function PublicPageContent() {
                 return;
             }
             try {
+                // First try direct ID lookup
                 const docRef = doc(db, "campaigns", id);
                 const docSnap = await getDoc(docRef);
 
@@ -651,7 +653,26 @@ function PublicPageContent() {
                             .catch(err => console.log("Could not increment views:", err));
                     }
                 } else {
-                    setError("Campaign not found.");
+                    // If not found by ID, try searching by customSlug
+                    const q = query(collection(db, "campaigns"), where("customSlug", "==", id));
+                    const querySnapshot = await getDocs(q);
+
+                    if (!querySnapshot.empty) {
+                        const docSnap = querySnapshot.docs[0];
+                        const data = docSnap.data() as Campaign;
+
+                        if (data.visibility === 'private') {
+                            setError("This campaign is private.");
+                        } else {
+                            setCampaign({ ...data, id: docSnap.id });
+
+                            // Increment view count
+                            updateDoc(docSnap.ref, { views: increment(1) })
+                                .catch(err => console.log("Could not increment views:", err));
+                        }
+                    } else {
+                        setError("Campaign not found.");
+                    }
                 }
             } catch (err) {
                 console.error("Error fetching campaign:", err);
@@ -856,9 +877,9 @@ function PublicPageContent() {
                     position: 'absolute',
                     left: '-9999px',
                     top: '0px',
-                    width: '1200px',
-                    height: '1200px',
-                    overflow: 'hidden',
+                    width: `${campaign.canvasWidth || 800}px`,
+                    height: `${campaign.canvasHeight || 600}px`,
+                    overflow: 'visible',
                     visibility: 'visible',
                     opacity: 1,
                 }}
@@ -867,6 +888,8 @@ function PublicPageContent() {
                     ref={canvasRef}
                     baseImageUrl={campaign.baseImageUrl}
                     initialElements={elements}
+                    canvasWidth={campaign.canvasWidth}
+                    canvasHeight={campaign.canvasHeight}
                     onSave={() => { }}
                     onExport={() => { }}
                     readOnly={true}

@@ -24,6 +24,8 @@ interface FabricCanvasProps {
     onSettings?: () => void;
     readOnly?: boolean;
     isAutoSaving?: boolean;
+    canvasWidth?: number;
+    canvasHeight?: number;
 }
 
 export interface FabricCanvasHandle {
@@ -32,7 +34,7 @@ export interface FabricCanvasHandle {
     getCanvas: () => fabric.Canvas | null;
 }
 
-const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ baseImageUrl, initialElements = [], onSave, onExport, onSettings, readOnly = false }, ref) => {
+const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ baseImageUrl, initialElements = [], onSave, onExport, onSettings, readOnly = false, canvasWidth, canvasHeight }, ref) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const [fabricCanvas, setFabricCanvas] = useState<fabric.Canvas | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -81,13 +83,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             const img = new Image();
             img.crossOrigin = "anonymous";
 
-            // Only append timestamp if it's not a data URL or blob URL to avoid breaking them
-            if (!url.startsWith('data:') && !url.startsWith('blob:')) {
-                const timestamp = new Date().getTime();
-                img.src = url.includes('?') ? `${url}&t=${timestamp}` : `${url}?t=${timestamp}`;
-            } else {
-                img.src = url;
-            }
+            img.src = url;
 
             img.onload = () => resolve(img);
             img.onerror = (e) => {
@@ -102,12 +98,16 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
         let isDisposed = false;
         const canvas = new fabric.Canvas(canvasRef.current, {
-            width: 800,
-            height: 600,
+            width: canvasWidth || 800,
+            height: canvasHeight || 600,
             backgroundColor: "#f3f4f6",
             fireRightClick: true,
             stopContextMenu: true,
         });
+
+        if (canvasWidth && canvasHeight) {
+            originalSize.current = { width: canvasWidth, height: canvasHeight };
+        }
 
         setFabricCanvas(canvas);
 
@@ -119,19 +119,30 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
                     const img = new fabric.FabricImage(imgElement);
 
-                    // Calculate dimensions
-                    const maxWidth = 1200; // Limit builder width for performance while maintaining high resolution
-                    const scale = (img.width && img.width > maxWidth) ? maxWidth / img.width : 1;
-                    baseScale.current = scale;
-                    const width = (img.width || 1200) * scale;
-                    const height = (img.height || 800) * scale;
+                    // Determine dimensions
+                    let width, height, scale;
 
-                    // Check if canvas is still valid before modifying
+                    if (canvasWidth && canvasHeight) {
+                        // Use provided dimensions
+                        width = canvasWidth;
+                        height = canvasHeight;
+                        // Calculate scale to cover the canvas
+                        const scaleX = width / (img.width || 1);
+                        const scaleY = height / (img.height || 1);
+                        scale = Math.max(scaleX, scaleY);
+                    } else {
+                        // New project - Calculate based on image
+                        const maxWidth = 1200;
+                        scale = (img.width && img.width > maxWidth) ? maxWidth / img.width : 1;
+                        width = (img.width || 1200) * scale;
+                        height = (img.height || 800) * scale;
+                    }
+
+                    baseScale.current = scale;
+                    originalSize.current = { width, height };
+
                     // @ts-ignore
                     if (canvas.destroyed) return;
-
-                    // Store original dimensions
-                    originalSize.current = { width, height };
 
                     canvas.setDimensions({ width, height });
 
@@ -140,14 +151,14 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                         scaleY: scale,
                         selectable: false,
                         evented: false,
-                        left: 0,
-                        top: 0,
-                        originX: 'left',
-                        originY: 'top'
+                        left: width / 2,
+                        top: height / 2,
+                        originX: 'center',
+                        originY: 'center'
                     });
 
                     canvas.backgroundImage = img;
-                    canvas.renderAll();
+                    canvas.requestRenderAll();
                     saveHistory(canvas);
                 } catch (error) {
                     console.error("Error initializing canvas:", error);
@@ -168,7 +179,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     // Responsive Resize
     useEffect(() => {
         const handleResize = () => {
-            if (!fabricCanvas || !originalSize.current) return;
+            if (!fabricCanvas || !originalSize.current || readOnly) return;
 
             const { width: origW, height: origH } = originalSize.current;
             const containerWidth = window.innerWidth - 32; // 32px padding for mobile
@@ -549,7 +560,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                                 obj.set('text', el.value || '');
                                 fabricCanvas.requestRenderAll();
                             }
-                        } else if (el.type === 'image' && el.src) {
+                        } else if ((el.type === 'image' || el.type === 'sticker') && el.src) {
                             // Update image src if changed - need to replace the entire image object
                             // @ts-ignore
                             if (obj.getSrc && obj.getSrc() !== el.src) {
@@ -580,7 +591,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                                     });
 
                                     // @ts-ignore - Copy custom properties
-                                    newImg.elementType = 'image';
+                                    newImg.elementType = el.type;
                                     // @ts-ignore
                                     newImg.fieldName = el.fieldName;
                                     // @ts-ignore
@@ -598,15 +609,21 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                                         const scaledHeight = newImgHeight;
 
                                         if (cropShape === 'circle') {
-                                            const radius = Math.min(scaledWidth, scaledHeight) / 2;
+                                            const radius = Math.min(newImgWidth, newImgHeight) / 2;
                                             const clipPath = new fabric.Circle({
                                                 radius: radius,
+                                                left: newImgWidth / 2,
+                                                top: newImgHeight / 2,
                                                 originX: 'center',
                                                 originY: 'center',
                                             });
-                                            newImg.set({ clipPath });
+                                            newImg.set({ clipPath, originX: 'left', originY: 'top' });
+                                            newImg.set({
+                                                left: obj.left,
+                                                top: obj.top
+                                            });
                                         } else if (cropShape === 'star') {
-                                            const outerRadius = Math.min(scaledWidth, scaledHeight) / 2;
+                                            const outerRadius = Math.min(newImgWidth, newImgHeight) / 2;
                                             const innerRadius = outerRadius * 0.5;
                                             const points: { x: number; y: number }[] = [];
 
@@ -620,25 +637,31 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                                             }
 
                                             const clipPath = new fabric.Polygon(points, {
+                                                left: newImgWidth / 2,
+                                                top: newImgHeight / 2,
                                                 originX: 'center',
                                                 originY: 'center',
                                             });
-                                            newImg.set({ clipPath });
+                                            newImg.set({ clipPath, originX: 'left', originY: 'top' });
+                                            newImg.set({
+                                                left: obj.left,
+                                                top: obj.top
+                                            });
                                         }
                                         // @ts-ignore
                                         newImg.cropShape = cropShape;
                                     } else if (borderRadius && borderRadius > 0) {
-                                        const scaledWidth = newImgWidth;
-                                        const scaledHeight = newImgHeight;
-                                        const radiusPixels = Math.min(scaledWidth, scaledHeight) * (borderRadius / 100);
+                                        const radiusPixels = Math.min(newImgWidth, newImgHeight) * (borderRadius / 100);
 
                                         const clipPath = new fabric.Rect({
-                                            width: scaledWidth,
-                                            height: scaledHeight,
+                                            width: newImgWidth,
+                                            height: newImgHeight,
                                             rx: radiusPixels,
                                             ry: radiusPixels,
-                                            originX: 'center',
-                                            originY: 'center',
+                                            left: 0,
+                                            top: 0,
+                                            originX: 'left',
+                                            originY: 'top',
                                         });
                                         newImg.set({ clipPath });
                                         // @ts-ignore
@@ -728,16 +751,12 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                         textbox.textAlign = el.textAlign;
                     }
                     // @ts-ignore
-                    if (el.textAlign) {
-                        textbox.textAlign = el.textAlign;
-                    }
-                    // @ts-ignore
                     textbox.id = el.id;
                     fabricCanvas.add(textbox);
                 };
 
                 loadFont();
-            } else if (el.type === 'image' && el.src) {
+            } else if ((el.type === 'image' || el.type === 'sticker') && el.src) {
                 loadImageSecurely(el.src).then(imgElement => {
                     const img = new fabric.FabricImage(imgElement);
 
@@ -765,7 +784,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     });
 
                     // @ts-ignore
-                    img.elementType = 'image';
+                    img.elementType = el.type;
                     // @ts-ignore
                     img.fieldName = el.fieldName;
                     // @ts-ignore
@@ -785,32 +804,29 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                             const radius = Math.min(imgWidth, imgHeight) / 2;
                             const clipPath = new fabric.Circle({
                                 radius: radius,
+                                left: imgWidth / 2,
+                                top: imgHeight / 2,
                                 originX: 'center',
                                 originY: 'center',
                             });
-                            img.set({ clipPath });
+                            img.set({ clipPath, originX: 'left', originY: 'top' });
+                            img.set({
+                                left: el.x || 0,
+                                top: el.y || 0
+                            });
                         } else if (el.cropShape === 'star') {
-                            // Create star polygon points
-                            const centerX = 0;
-                            const centerY = 0;
-                            const outerRadius = Math.min(imgWidth, imgHeight) / 2;
-                            const innerRadius = outerRadius * 0.5;
-                            const points: { x: number; y: number }[] = [];
-
-                            for (let i = 0; i < 10; i++) {
-                                const radius = i % 2 === 0 ? outerRadius : innerRadius;
-                                const angle = (i * Math.PI) / 5 - Math.PI / 2;
-                                points.push({
-                                    x: centerX + radius * Math.cos(angle),
-                                    y: centerY + radius * Math.sin(angle)
-                                });
-                            }
-
+                            // Points are already relative to center based on calculation
                             const clipPath = new fabric.Polygon(points, {
+                                left: imgWidth / 2,
+                                top: imgHeight / 2,
                                 originX: 'center',
                                 originY: 'center',
                             });
-                            img.set({ clipPath });
+                            img.set({ clipPath, originX: 'left', originY: 'top' });
+                            img.set({
+                                left: el.x || 0,
+                                top: el.y || 0
+                            });
                         }
                     } else if (el.borderRadius && el.borderRadius > 0) {
                         // Apply rounded rectangle clip path
@@ -823,8 +839,10 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                             height: imgHeight,
                             rx: radiusPixels,
                             ry: radiusPixels,
-                            originX: 'center',
-                            originY: 'center',
+                            left: 0,
+                            top: 0,
+                            originX: 'left',
+                            originY: 'top',
                         });
                         img.set({ clipPath });
                     }
@@ -1204,15 +1222,17 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         getDataUrl: () => {
             if (!fabricCanvas) return null;
             try {
+                // Determine target scale (default to 2x for retina/high-res unless it's already huge)
                 const zoom = fabricCanvas.getZoom();
-                // Match the high-res multiplier used in handleExport
-                const multiplier = zoom > 0.01 ? (2 / (baseScale.current * zoom)) : 2;
+                const multiplier = readOnly ? 2 : (2 / (zoom || 1));
+
                 return fabricCanvas.toDataURL({
                     format: 'png',
                     quality: 1,
                     multiplier: multiplier
                 });
-            } catch {
+            } catch (err) {
+                console.error('getDataUrl failed:', err);
                 return null;
             }
         },
@@ -1382,11 +1402,13 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         setEditImageSrc(src);
         // @ts-ignore
         setEditFieldName(selectedObject.fieldName || "");
+        // @ts-ignore
+        setCropShape(selectedObject.cropShape || 'rectangle');
+        // @ts-ignore
+        setBorderRadius(selectedObject.borderRadius || 0);
         setIsEditModalOpen(true);
         setAspect(undefined); // Reset to free crop
         setZoom(1); // Reset zoom
-        setCropShape('rectangle'); // Reset to rectangle
-        setBorderRadius(0); // Reset border radius
     };
 
     const handleImageReplace = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1782,7 +1804,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
                     <button
                         onClick={() => onSettings?.()}
-                        className={`p-1.5 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition flex items-center justify-center`}
+                        className={`p-1.5 ${theme.buttonSecondary} border ${theme.border} ${theme.text} rounded-lg transition-all duration-300 flex items-center justify-center hover:border-amber-500/50 hover:text-amber-500 hover:shadow-lg hover:shadow-amber-500/10 active:scale-90`}
                         title="Settings"
                     >
                         <Settings className="w-3.5 h-3.5" />
@@ -1984,10 +2006,14 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     <div className="space-y-2">
                         <button
                             onClick={() => onSettings?.()}
-                            className={`w-full flex items-center gap-3 px-4 py-3 ${isDark ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' : 'bg-amber-600 border-amber-700 text-white'} border rounded-xl transition hover:opacity-90 text-sm font-bold shadow-lg`}
+                            className={`w-full group relative flex items-center gap-3 px-5 py-3.5 overflow-hidden rounded-2xl transition-all duration-300 shadow-xl hover:shadow-amber-500/20 active:scale-[0.98] ${isDark
+                                ? 'bg-gradient-to-br from-amber-500/20 to-amber-600/10 border border-amber-500/30 text-amber-400'
+                                : 'bg-gradient-to-br from-amber-500 to-amber-600 text-white border border-amber-600'
+                                }`}
                         >
-                            <Settings className="w-5 h-5" />
-                            Campaign Settings
+                            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000"></div>
+                            <Settings className={`w-5 h-5 transition-transform duration-500 group-hover:rotate-90 ${isDark ? 'text-amber-400' : 'text-white'}`} />
+                            <span className="relative z-10 text-sm font-bold tracking-tight uppercase">Settings</span>
                         </button>
                         <button
                             onClick={handleExport}

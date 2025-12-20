@@ -38,6 +38,7 @@ export interface Campaign {
     visibility?: 'public' | 'private' | 'link';
     views?: number; // Track how many times the public link was used
     downloads?: number; // Track how many times images were downloaded
+    customSlug?: string;
 }
 
 export type ElementType = 'text' | 'number' | 'image' | 'sticker';

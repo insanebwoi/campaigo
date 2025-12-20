@@ -13,7 +13,7 @@ export default function MinimalFooter() {
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
                     {/* Logo + Copyright */}
                     <div className="flex items-center gap-3">
-                        <Link href="/">
+                        <Link href="/" className="flex items-center gap-2">
                             <Image
                                 src={isDark ? "/logo-dark.png" : "/logo-light.png"}
                                 alt="Campaigo"
@@ -21,6 +21,9 @@ export default function MinimalFooter() {
                                 height={30}
                                 className="h-5 w-auto"
                             />
+                            <span className={`px-1 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider ${isDark ? 'bg-amber-500/20 text-amber-500' : 'bg-amber-100 text-amber-700'} border ${isDark ? 'border-amber-500/30' : 'border-amber-200'}`}>
+                                Beta
+                            </span>
                         </Link>
                         <span className={`${theme.textMuted} text-sm hidden sm:inline`}>|</span>
                         <p className={`${theme.textMuted} text-xs sm:text-sm`}>

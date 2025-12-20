@@ -7,12 +7,9 @@ export const getCroppedImg = (
     const image = new Image();
     const isBlob = imageSrc.startsWith('blob:');
 
-    // Add cache buster to avoid CORS issues with cached images (only for remote images)
+    image.src = imageSrc;
     if (!isBlob) {
-        image.src = imageSrc + (imageSrc.includes('?') ? '&' : '?') + 't=' + new Date().getTime();
         image.crossOrigin = 'anonymous';
-    } else {
-        image.src = imageSrc;
     }
 
     return new Promise((resolve, reject) => {
