@@ -15,7 +15,7 @@ import {
     Trash2, Edit, X, ChevronLeft, ChevronRight, Eye, Plus, LogOut, Settings,
     Grid, List, Search, Sun, Moon, BarChart3, Clock, Image as ImageIcon,
     ExternalLink, Copy, MoreVertical, Filter, Calendar, TrendingUp, Layers,
-    Activity, Zap, Target, Award, Download, Table, FileSpreadsheet
+    Activity, Zap, Target, Award, Download, Table, FileSpreadsheet, Sparkles
 } from "lucide-react";
 import BulkCreateModal from "@/components/dashboard/BulkCreateModal";
 import PlanSelectionModal from "@/components/dashboard/PlanSelectionModal";
@@ -34,6 +34,7 @@ export default function Dashboard() {
     const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
     const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
     const [selectedCampaignForBulk, setSelectedCampaignForBulk] = useState<Campaign | null>(null);
+    const [unusedProCredits, setUnusedProCredits] = useState<number>(0);
     const router = useRouter();
 
     // Check if user is enterprise
@@ -60,8 +61,36 @@ export default function Dashboard() {
         }
     };
 
+    // Fetch unused Pro credits (approved but not used)
+    const fetchProCredits = async () => {
+        if (!user) return;
+        try {
+            // Get all approved pro requests for this user
+            const q = query(
+                collection(db, "proRequests"),
+                where("userId", "==", user.uid),
+                where("status", "==", "approved")
+            );
+            const querySnapshot = await getDocs(q);
+
+            // Count how many are unused (usedAt is null/undefined)
+            let unusedCount = 0;
+            querySnapshot.forEach((doc) => {
+                const data = doc.data();
+                if (!data.usedAt) {
+                    unusedCount++;
+                }
+            });
+
+            setUnusedProCredits(unusedCount);
+        } catch (error) {
+            console.error("Error fetching pro credits:", error);
+        }
+    };
+
     useEffect(() => {
         fetchCampaigns();
+        fetchProCredits();
     }, [user]);
 
     // Close dropdown when clicking outside (but not deleteConfirm - that has its own timeout)
@@ -245,30 +274,70 @@ export default function Dashboard() {
                         </div>
                     </div>
 
-                    {/* Pro Campaign Banner - Show if user has Pro credits approved */}
-                    {user?.plan === 'pro' && (
-                        <div className={`mb-8 p-6 rounded-2xl border-2 border-amber-500/30 ${isDark ? 'bg-gradient-to-r from-amber-500/10 to-orange-500/10' : 'bg-gradient-to-r from-amber-50 to-orange-50'}`}>
-                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-start gap-4">
-                                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center shadow-lg">
-                                        <Zap className="w-7 h-7 text-white" />
+                    {/* Pro Campaign Banner - Show if user has unused Pro credits */}
+                    {unusedProCredits > 0 && (
+                        <div className={`mb-8 rounded-2xl border-2 overflow-hidden ${isDark ? 'border-amber-500/30 bg-gradient-to-br from-amber-500/5 to-orange-500/5' : 'border-amber-400 bg-gradient-to-br from-amber-50 to-orange-50'}`}>
+                            {/* Header */}
+                            <div className={`px-6 py-4 flex items-center justify-between ${isDark ? 'bg-amber-500/10 border-b border-amber-500/20' : 'bg-amber-100/50 border-b border-amber-200'}`}>
+                                <div className="flex items-center gap-3">
+                                    <span className={`text-sm font-semibold ${theme.textSecondary}`}>Current Plan:</span>
+                                    <span className="px-3 py-1 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-bold rounded-full shadow-sm">
+                                        PRO
+                                    </span>
+                                </div>
+                                <span className={`px-3 py-1 rounded-full text-xs font-semibold ${isDark ? 'bg-green-500/20 text-green-400' : 'bg-green-100 text-green-700'}`}>
+                                    Active
+                                </span>
+                            </div>
+
+                            {/* Body */}
+                            <div className="p-6">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                                    <div className={`flex items-center gap-3 p-3 rounded-xl ${isDark ? 'bg-white/5' : 'bg-white/80'}`}>
+                                        <div className={`w-10 h-10 rounded-lg ${isDark ? 'bg-green-500/10' : 'bg-green-50'} flex items-center justify-center`}>
+                                            <Clock className={`w-5 h-5 ${isDark ? 'text-green-400' : 'text-green-600'}`} />
+                                        </div>
+                                        <div>
+                                            <p className={`text-xs ${theme.textMuted}`}>Campaign Validity</p>
+                                            <p className={`font-bold ${theme.text}`}>Unlimited</p>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <h3 className={`text-xl font-bold ${theme.text} mb-1`}>Pro Campaign Ready!</h3>
-                                        <p className={`text-sm ${theme.textMuted} mb-2`}>Your Pro plan is active. Create unlimited campaigns with premium features.</p>
-                                        <div className="flex flex-wrap gap-2 text-xs">
-                                            <span className={`px-2 py-1 rounded-full ${isDark ? 'bg-green-500/10 text-green-400' : 'bg-green-50 text-green-600'}`}>✓ No Expiry</span>
-                                            <span className={`px-2 py-1 rounded-full ${isDark ? 'bg-green-500/10 text-green-400' : 'bg-green-50 text-green-600'}`}>✓ 500 Creations/mo</span>
-                                            <span className={`px-2 py-1 rounded-full ${isDark ? 'bg-green-500/10 text-green-400' : 'bg-green-50 text-green-600'}`}>✓ High-Quality Exports</span>
-                                            <span className={`px-2 py-1 rounded-full ${isDark ? 'bg-green-500/10 text-green-400' : 'bg-green-50 text-green-600'}`}>✓ Bulk Creation</span>
+
+                                    <div className={`flex items-center gap-3 p-3 rounded-xl ${isDark ? 'bg-white/5' : 'bg-white/80'}`}>
+                                        <div className={`w-10 h-10 rounded-lg ${isDark ? 'bg-blue-500/10' : 'bg-blue-50'} flex items-center justify-center`}>
+                                            <Download className={`w-5 h-5 ${isDark ? 'text-blue-400' : 'text-blue-600'}`} />
+                                        </div>
+                                        <div>
+                                            <p className={`text-xs ${theme.textMuted}`}>Downloads / Campaign</p>
+                                            <p className={`font-bold ${theme.text}`}>500</p>
+                                        </div>
+                                    </div>
+
+                                    <div className={`flex items-center gap-3 p-3 rounded-xl ${isDark ? 'bg-white/5' : 'bg-white/80'}`}>
+                                        <div className={`w-10 h-10 rounded-lg ${isDark ? 'bg-amber-500/10' : 'bg-amber-50'} flex items-center justify-center`}>
+                                            <Table className={`w-5 h-5 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
+                                        </div>
+                                        <div>
+                                            <p className={`text-xs ${theme.textMuted}`}>Bulk Creation</p>
+                                            <p className={`font-bold ${theme.text}`}>Enabled</p>
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* Credits info */}
+                                {unusedProCredits > 1 && (
+                                    <p className={`text-sm ${theme.textMuted} mb-4 text-center`}>
+                                        You have <span className="font-bold text-amber-500">{unusedProCredits}</span> Pro campaign credits available
+                                    </p>
+                                )}
+
+                                {/* CTA Button */}
                                 <button
                                     onClick={() => router.push('/builder?plan=pro')}
-                                    className="px-6 py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transition-all hover:scale-105 whitespace-nowrap"
+                                    className="w-full py-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold text-lg rounded-xl shadow-lg hover:shadow-xl transition-all hover:scale-[1.02] flex items-center justify-center gap-2"
                                 >
-                                    Setup Pro Campaign
+                                    <Sparkles className="w-5 h-5" />
+                                    Design Campaign Now!
                                 </button>
                             </div>
                         </div>
