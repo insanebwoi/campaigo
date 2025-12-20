@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Check, Sparkles, Clock, Download, ArrowLeft, Loader2 } from 'lucide-react';
 import StandardModal from '@/components/common/StandardModal';
+import CampaignSetupModal from './CampaignSetupModal';
 import { db } from '@/lib/firebase';
 import { addDoc, collection } from 'firebase/firestore';
 import toast from 'react-hot-toast';
@@ -19,7 +20,8 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
     const { isDark, theme } = useTheme();
     const router = useRouter();
     const { user } = useAuth();
-    const [step, setStep] = useState<'select' | 'payment'>('select');
+    const [step, setStep] = useState<'select' | 'payment' | 'setup'>('select');
+    const [selectedPlan, setSelectedPlan] = useState<'free' | 'pro'>('free');
     const [transactionId, setTransactionId] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -35,10 +37,12 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
     const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiLink)}`;
 
     const handleSelectPlan = (plan: 'free' | 'pro') => {
+        setSelectedPlan(plan);
         if (plan === 'free') {
-            router.push(`/builder?plan=free`);
-            onClose();
+            // For free plan, go directly to setup
+            setStep('setup');
         } else {
+            // For pro plan, show payment first
             setStep('payment');
         }
     };
@@ -87,9 +91,7 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
             // Open WhatsApp
             setTimeout(() => {
                 window.open(whatsappUrl, '_blank');
-                onClose();
-                setStep('select');
-                setTransactionId('');
+                handleClose();
             }, 1000);
 
         } catch (error) {
@@ -100,16 +102,43 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
         }
     };
 
+    const handleCampaignSetup = (data: { name: string; description: string; tags: string[] }) => {
+        // Navigate to builder with campaign details as query params
+        const params = new URLSearchParams({
+            plan: selectedPlan,
+            name: data.name,
+            description: data.description || '',
+            tags: data.tags.join(',')
+        });
+        router.push(`/builder?${params.toString()}`);
+        handleClose();
+    };
+
     const handleBack = () => {
-        setStep('select');
-        setTransactionId('');
+        if (step === 'payment' || step === 'setup') {
+            setStep('select');
+            setTransactionId('');
+        }
     };
 
     const handleClose = () => {
         setStep('select');
+        setSelectedPlan('free');
         setTransactionId('');
         onClose();
     };
+
+    // Show Campaign Setup Modal
+    if (step === 'setup') {
+        return (
+            <CampaignSetupModal
+                isOpen={isOpen}
+                onClose={handleClose}
+                onSubmit={handleCampaignSetup}
+                plan={selectedPlan}
+            />
+        );
+    }
 
     return (
         <StandardModal

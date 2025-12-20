@@ -74,6 +74,23 @@ function BuilderContent() {
     const [savedCampaignId, setSavedCampaignId] = useState<string | null>(null);
     const fabricCanvasRef = useRef<FabricCanvasHandle | null>(null);
 
+    // Get additional params from URL (from campaign setup modal)
+    const nameParam = searchParams.get('name');
+    const descriptionParam = searchParams.get('description');
+    const tagsParam = searchParams.get('tags');
+
+    // Pre-populate metadata from URL params for new campaigns
+    useEffect(() => {
+        if (!campaignId && (nameParam || descriptionParam || tagsParam)) {
+            setExistingMetadata({
+                name: nameParam || '',
+                description: descriptionParam || '',
+                tags: tagsParam ? tagsParam.split(',').filter(t => t.trim()) : [],
+                visibility: 'link'
+            });
+        }
+    }, [campaignId, nameParam, descriptionParam, tagsParam]);
+
     useEffect(() => {
         const fetchTemplates = async () => {
             try {
