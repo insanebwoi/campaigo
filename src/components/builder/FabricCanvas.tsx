@@ -124,17 +124,20 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
                     if (canvasWidth && canvasHeight) {
                         // Use provided dimensions
-                        width = canvasWidth;
-                        height = canvasHeight;
-                        // Use independent scales to perfectly match the design aspect ratio
-                        scaleX = width / (img.width || 1);
-                        scaleY = height / (img.height || 1);
+                        width = Number(canvasWidth);
+                        height = Number(canvasHeight);
+                        // Use independent scales based on natural image dimensions to perfectly match the design
+                        scaleX = width / (imgElement.naturalWidth || 1);
+                        scaleY = height / (imgElement.naturalHeight || 1);
                     } else {
                         // New project - Calculate based on image
                         const maxWidth = 1200;
-                        const scaleFactor = (img.width && img.width > maxWidth) ? maxWidth / img.width : 1;
-                        width = (img.width || 1200) * scaleFactor;
-                        height = (img.height || 800) * scaleFactor;
+                        const naturalWidth = imgElement.naturalWidth || 1200;
+                        const naturalHeight = imgElement.naturalHeight || 800;
+
+                        const scaleFactor = (naturalWidth > maxWidth) ? maxWidth / naturalWidth : 1;
+                        width = naturalWidth * scaleFactor;
+                        height = naturalHeight * scaleFactor;
                         scaleX = scaleFactor;
                         scaleY = scaleFactor;
                     }
@@ -155,10 +158,13 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                         left: 0,
                         top: 0,
                         originX: 'left',
-                        originY: 'top'
+                        originY: 'top',
+                        // @ts-ignore
+                        isBackground: true
                     });
 
-                    canvas.backgroundImage = img;
+                    // In Fabric 6, we should set the background image this way for reliability
+                    canvas.set({ backgroundImage: img });
                     canvas.requestRenderAll();
                     saveHistory(canvas);
                 } catch (error) {

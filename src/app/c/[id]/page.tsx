@@ -798,7 +798,17 @@ function PublicPageContent() {
         };
 
         // Initial delay to allow canvas to render with updated elements
-        setTimeout(tryCapture, initialDelay);
+        setTimeout(async () => {
+            // Ensure fonts are loaded before capturing
+            if (typeof document !== 'undefined' && 'fonts' in document) {
+                try {
+                    await (document as any).fonts.ready;
+                } catch (e) {
+                    console.log('Font loading wait failed:', e);
+                }
+            }
+            tryCapture();
+        }, initialDelay);
     }, [captureCanvas]);
 
     const handleRestart = () => {
@@ -871,29 +881,19 @@ function PublicPageContent() {
             <MinimalHeader />
 
             {/* Hidden canvas - rendered off-screen but visible for Fabric.js */}
-            <div
-                ref={canvasContainerRef}
-                style={{
-                    position: 'absolute',
-                    left: '-9999px',
-                    top: '0px',
-                    width: `${campaign.canvasWidth || 800}px`,
-                    height: `${campaign.canvasHeight || 600}px`,
-                    overflow: 'visible',
-                    visibility: 'visible',
-                    opacity: 1,
-                }}
-            >
-                <FabricCanvas
-                    ref={canvasRef}
-                    baseImageUrl={campaign.baseImageUrl}
-                    initialElements={elements}
-                    canvasWidth={campaign.canvasWidth}
-                    canvasHeight={campaign.canvasHeight}
-                    onSave={() => { }}
-                    onExport={() => { }}
-                    readOnly={true}
-                />
+            <div className="hidden">
+                <div ref={canvasContainerRef} style={{ width: Number(campaign.canvasWidth) || 1200, height: Number(campaign.canvasHeight) || 800 }}>
+                    <FabricCanvas
+                        ref={canvasRef}
+                        baseImageUrl={campaign.baseImageUrl}
+                        initialElements={elements}
+                        readOnly={true}
+                        canvasWidth={Number(campaign.canvasWidth)}
+                        canvasHeight={Number(campaign.canvasHeight)}
+                        onSave={() => { }}
+                        onExport={() => { }}
+                    />
+                </div>
             </div>
 
             <main className="flex-1 flex flex-col">
