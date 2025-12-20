@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { Check, Sparkles, Clock, Download, ArrowLeft, Loader2 } from 'lucide-react';
+import { Check, Sparkles, Clock, Download, ArrowLeft, Loader2, Zap, Star } from 'lucide-react';
 import StandardModal from '@/components/common/StandardModal';
 import CampaignSetupModal from './CampaignSetupModal';
 import { db } from '@/lib/firebase';
@@ -16,33 +16,42 @@ interface PlanSelectionModalProps {
     onClose: () => void;
 }
 
+// Plan configuration
+const PLANS = {
+    free: { price: 0, downloads: 200, expiry: '1 month' },
+    basic: { price: 29, downloads: 400, expiry: 'unlimited' },
+    pro: { price: 99, downloads: 800, expiry: 'unlimited' }
+};
+
 export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionModalProps) {
     const { isDark, theme } = useTheme();
     const router = useRouter();
     const { user } = useAuth();
     const [step, setStep] = useState<'select' | 'payment' | 'setup'>('select');
-    const [selectedPlan, setSelectedPlan] = useState<'free' | 'pro'>('free');
+    const [selectedPlan, setSelectedPlan] = useState<'free' | 'basic' | 'pro'>('free');
     const [transactionId, setTransactionId] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const UPI_ID = "919746222320@upi";
-    const AMOUNT = 29;
     const PAYEE_NAME = "Campaigo";
     const WHATSAPP_NUMBER = "919746222320";
 
+    // Get current plan price
+    const currentAmount = PLANS[selectedPlan].price;
+
     // Generate UPI deep link
-    const upiLink = `upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent(PAYEE_NAME)}&am=${AMOUNT}&cu=INR`;
+    const upiLink = `upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent(PAYEE_NAME)}&am=${currentAmount}&cu=INR`;
 
     // Generate QR code URL using a free QR API
     const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiLink)}`;
 
-    const handleSelectPlan = (plan: 'free' | 'pro') => {
+    const handleSelectPlan = (plan: 'free' | 'basic' | 'pro') => {
         setSelectedPlan(plan);
         if (plan === 'free') {
             // For free plan, go directly to setup
             setStep('setup');
         } else {
-            // For pro plan, show payment first
+            // For paid plans, show payment first
             setStep('payment');
         }
     };
@@ -61,25 +70,28 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
         setIsSubmitting(true);
 
         try {
-            // Save pro request to Firestore
+            // Save request to Firestore
             await addDoc(collection(db, "proRequests"), {
                 userId: user.uid,
                 userEmail: user.email,
                 userName: user.displayName || user.email,
                 transactionLast4: transactionId,
-                amount: AMOUNT,
+                amount: currentAmount,
+                plan: selectedPlan, // Store which plan was purchased
                 status: 'pending',
                 createdAt: Date.now()
             });
 
             // Create WhatsApp message with standard Unicode symbols
+            const planName = selectedPlan.toUpperCase();
             const message = `━━━━━━━━━━━━━━━━━━━━\n` +
-                `    PRO PLAN REQUEST\n` +
+                `    ${planName} PLAN REQUEST\n` +
                 `━━━━━━━━━━━━━━━━━━━━\n\n` +
                 `❙i❙ User: ${user.displayName || user.email}\n` +
                 `❙@❙ Email: ${user.email}\n` +
                 `❙#❙ User ID: ${user.uid}\n` +
-                `❙₹❙ Amount: ₹${AMOUNT}\n` +
+                `❙₹❙ Amount: ₹${currentAmount}\n` +
+                `❙★❙ Plan: ${planName}\n` +
                 `❙*❙ Transaction: ****${transactionId}\n` +
                 `❙◷❙ Date: ${new Date().toLocaleString('en-IN')}\n\n` +
                 `━━━━━━━━━━━━━━━━━━━━`;
@@ -144,8 +156,8 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
         <StandardModal
             isOpen={isOpen}
             onClose={handleClose}
-            title={step === 'select' ? "Choose Your Campaign Plan" : "Complete Payment"}
-            maxWidth="max-w-2xl"
+            title={step === 'select' ? "Choose Your Campaign Plan" : `Complete Payment - ${selectedPlan.charAt(0).toUpperCase() + selectedPlan.slice(1)}`}
+            maxWidth="max-w-4xl"
         >
             <div className="space-y-6">
                 {step === 'select' ? (
@@ -154,104 +166,117 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
                             Select a plan for your new campaign
                         </p>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             {/* Free Plan */}
                             <div
                                 onClick={() => handleSelectPlan('free')}
-                                className={`cursor-pointer p-6 rounded-2xl border-2 transition-all hover:scale-[1.02] ${isDark ? 'border-white/10 hover:border-white/30 bg-white/[0.02]' : 'border-gray-200 hover:border-gray-400 bg-gray-50'}`}
+                                className={`cursor-pointer p-5 rounded-2xl border-2 transition-all hover:scale-[1.02] ${isDark ? 'border-white/10 hover:border-white/30 bg-white/[0.02]' : 'border-gray-200 hover:border-gray-400 bg-gray-50'}`}
                             >
-                                <div className="text-center mb-6">
-                                    <div className={`w-14 h-14 rounded-2xl ${isDark ? 'bg-gray-500/10' : 'bg-gray-100'} flex items-center justify-center mx-auto mb-4`}>
-                                        <Sparkles className={`w-7 h-7 ${theme.textMuted}`} />
+                                <div className="text-center mb-5">
+                                    <div className={`w-12 h-12 rounded-xl ${isDark ? 'bg-gray-500/10' : 'bg-gray-100'} flex items-center justify-center mx-auto mb-3`}>
+                                        <Sparkles className={`w-6 h-6 ${theme.textMuted}`} />
                                     </div>
-                                    <h3 className={`text-xl font-bold ${theme.text}`}>Free</h3>
-                                    <p className={`text-sm ${theme.textMuted} mt-1`}>Perfect for trying out Campaigo</p>
-                                    <p className={`text-3xl font-bold ${theme.text} mt-2`}>₹0</p>
+                                    <h3 className={`text-lg font-bold ${theme.text}`}>Free</h3>
+                                    <p className={`text-xs ${theme.textMuted} mt-1`}>Try it out</p>
+                                    <p className={`text-2xl font-bold ${theme.text} mt-2`}>₹0</p>
                                 </div>
 
-                                <ul className="space-y-3">
-                                    <li className="flex items-center gap-3">
-                                        <div className={`w-5 h-5 rounded-full ${isDark ? 'bg-green-500/10' : 'bg-green-50'} flex items-center justify-center`}>
-                                            <Check className="w-3 h-3 text-green-500" />
-                                        </div>
-                                        <span className={`text-sm ${theme.textSecondary}`}>Campaign creation (Free)</span>
+                                <ul className="space-y-2 text-sm">
+                                    <li className="flex items-center gap-2">
+                                        <Clock className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                                        <span className={theme.textSecondary}>1 month validity</span>
                                     </li>
-                                    <li className="flex items-center gap-3">
-                                        <div className={`w-5 h-5 rounded-full ${isDark ? 'bg-amber-500/10' : 'bg-amber-50'} flex items-center justify-center`}>
-                                            <Clock className="w-3 h-3 text-amber-500" />
-                                        </div>
-                                        <span className={`text-sm ${theme.textSecondary}`}>1 month validity (auto-terminated)</span>
+                                    <li className="flex items-center gap-2">
+                                        <Download className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                                        <span className={theme.textSecondary}>200 creations</span>
                                     </li>
-                                    <li className="flex items-center gap-3">
-                                        <div className={`w-5 h-5 rounded-full ${isDark ? 'bg-amber-500/10' : 'bg-amber-50'} flex items-center justify-center`}>
-                                            <Download className="w-3 h-3 text-amber-500" />
-                                        </div>
-                                        <span className={`text-sm ${theme.textSecondary}`}>Up to 200 creations per campaign</span>
-                                    </li>
-                                    <li className="flex items-center gap-3">
-                                        <div className={`w-5 h-5 rounded-full ${isDark ? 'bg-green-500/10' : 'bg-green-50'} flex items-center justify-center`}>
-                                            <Check className="w-3 h-3 text-green-500" />
-                                        </div>
-                                        <span className={`text-sm ${theme.textSecondary}`}>Standard export quality</span>
+                                    <li className="flex items-center gap-2">
+                                        <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+                                        <span className={theme.textSecondary}>Standard quality</span>
                                     </li>
                                 </ul>
 
-                                <button className={`w-full mt-6 py-3 rounded-xl border ${theme.border} ${theme.text} font-semibold transition-all hover:bg-gray-100 dark:hover:bg-white/5`}>
+                                <button className={`w-full mt-5 py-2.5 rounded-xl border ${theme.border} ${theme.text} font-semibold transition-all hover:bg-gray-100 dark:hover:bg-white/5 text-sm`}>
                                     Start Free
+                                </button>
+                            </div>
+
+                            {/* Basic Plan */}
+                            <div
+                                onClick={() => handleSelectPlan('basic')}
+                                className={`cursor-pointer p-5 rounded-2xl border-2 transition-all hover:scale-[1.02] relative ${isDark ? 'border-blue-500/50 bg-blue-500/5' : 'border-blue-400 bg-blue-50'}`}
+                            >
+                                <div className="text-center mb-5">
+                                    <div className={`w-12 h-12 rounded-xl bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center mx-auto mb-3 shadow-lg`}>
+                                        <Star className="w-6 h-6 text-white" />
+                                    </div>
+                                    <h3 className={`text-lg font-bold ${theme.text}`}>Basic</h3>
+                                    <p className={`text-xs ${theme.textMuted} mt-1`}>For regular users</p>
+                                    <p className={`text-2xl font-bold ${theme.text} mt-2`}>₹29<span className="text-sm font-normal">/campaign</span></p>
+                                </div>
+
+                                <ul className="space-y-2 text-sm">
+                                    <li className="flex items-center gap-2">
+                                        <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+                                        <span className={theme.textSecondary}>No expiry</span>
+                                    </li>
+                                    <li className="flex items-center gap-2">
+                                        <Download className="w-4 h-4 text-green-500 flex-shrink-0" />
+                                        <span className={theme.textSecondary}>400 creations</span>
+                                    </li>
+                                    <li className="flex items-center gap-2">
+                                        <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+                                        <span className={theme.textSecondary}>High-quality exports</span>
+                                    </li>
+                                </ul>
+
+                                <button className={`w-full mt-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-500 to-blue-600 text-white font-bold shadow-lg hover:shadow-xl transition-all text-sm`}>
+                                    Get Basic - ₹29
                                 </button>
                             </div>
 
                             {/* Pro Plan */}
                             <div
                                 onClick={() => handleSelectPlan('pro')}
-                                className={`cursor-pointer p-6 rounded-2xl border-2 transition-all hover:scale-[1.02] relative overflow-hidden ${isDark ? 'border-amber-500/50 bg-amber-500/5' : 'border-amber-400 bg-amber-50'}`}
+                                className={`cursor-pointer p-5 rounded-2xl border-2 transition-all hover:scale-[1.02] relative overflow-hidden ${isDark ? 'border-amber-500/50 bg-amber-500/5' : 'border-amber-400 bg-amber-50'}`}
                             >
                                 {/* Popular Badge */}
-                                <div className="absolute top-4 right-4">
-                                    <span className="px-3 py-1 text-xs font-bold bg-amber-500 text-white rounded-full">
-                                        RECOMMENDED
+                                <div className="absolute top-3 right-3">
+                                    <span className="px-2 py-0.5 text-xs font-bold bg-amber-500 text-white rounded-full">
+                                        BEST VALUE
                                     </span>
                                 </div>
 
-                                <div className="text-center mb-6">
-                                    <div className={`w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center mx-auto mb-4 shadow-lg`}>
-                                        <Sparkles className="w-7 h-7 text-white" />
+                                <div className="text-center mb-5">
+                                    <div className={`w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center mx-auto mb-3 shadow-lg`}>
+                                        <Zap className="w-6 h-6 text-white" />
                                     </div>
-                                    <h3 className={`text-xl font-bold ${theme.text}`}>Pro</h3>
-                                    <p className={`text-sm ${theme.textMuted} mt-1`}>Template-based monthly pricing</p>
-                                    <p className={`text-3xl font-bold ${theme.text} mt-2`}>₹29<span className="text-base font-normal">/campaign</span></p>
-                                    <p className={`text-xs ${theme.textMuted}`}>(one-time)</p>
+                                    <h3 className={`text-lg font-bold ${theme.text}`}>Pro</h3>
+                                    <p className={`text-xs ${theme.textMuted} mt-1`}>For power users</p>
+                                    <p className={`text-2xl font-bold ${theme.text} mt-2`}>₹99<span className="text-sm font-normal">/campaign</span></p>
                                 </div>
 
-                                <ul className="space-y-3">
-                                    <li className="flex items-center gap-3">
-                                        <div className={`w-5 h-5 rounded-full bg-green-500/10 flex items-center justify-center`}>
-                                            <Check className="w-3 h-3 text-green-500" />
-                                        </div>
-                                        <span className={`text-sm ${theme.textSecondary}`}>No campaign expiry</span>
+                                <ul className="space-y-2 text-sm">
+                                    <li className="flex items-center gap-2">
+                                        <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+                                        <span className={theme.textSecondary}>No expiry</span>
                                     </li>
-                                    <li className="flex items-center gap-3">
-                                        <div className={`w-5 h-5 rounded-full bg-green-500/10 flex items-center justify-center`}>
-                                            <Download className="w-3 h-3 text-green-500" />
-                                        </div>
-                                        <span className={`text-sm ${theme.textSecondary}`}>500 creations FREE/month</span>
+                                    <li className="flex items-center gap-2">
+                                        <Download className="w-4 h-4 text-green-500 flex-shrink-0" />
+                                        <span className={theme.textSecondary}>800 creations</span>
                                     </li>
-                                    <li className="flex items-center gap-3">
-                                        <div className={`w-5 h-5 rounded-full bg-green-500/10 flex items-center justify-center`}>
-                                            <Check className="w-3 h-3 text-green-500" />
-                                        </div>
-                                        <span className={`text-sm ${theme.textSecondary}`}>High-quality exports</span>
+                                    <li className="flex items-center gap-2">
+                                        <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+                                        <span className={theme.textSecondary}>Bulk creation</span>
                                     </li>
-                                    <li className="flex items-center gap-3">
-                                        <div className={`w-5 h-5 rounded-full bg-green-500/10 flex items-center justify-center`}>
-                                            <Check className="w-3 h-3 text-green-500" />
-                                        </div>
-                                        <span className={`text-sm ${theme.textSecondary}`}>Campaign analytics</span>
+                                    <li className="flex items-center gap-2">
+                                        <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+                                        <span className={theme.textSecondary}>Priority support</span>
                                     </li>
                                 </ul>
 
-                                <button className={`w-full mt-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold shadow-lg hover:shadow-xl transition-all`}>
-                                    Go Pro - ₹29
+                                <button className={`w-full mt-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold shadow-lg hover:shadow-xl transition-all text-sm`}>
+                                    Go Pro - ₹99
                                 </button>
                             </div>
                         </div>
@@ -268,7 +293,10 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
                         </button>
 
                         <div className="text-center">
-                            <h3 className={`text-xl font-bold ${theme.text} mb-2`}>Pay ₹29 via UPI</h3>
+                            <div className={`inline-block px-4 py-1.5 mb-3 rounded-full text-sm font-bold ${selectedPlan === 'pro' ? 'bg-amber-500/20 text-amber-500' : 'bg-blue-500/20 text-blue-500'}`}>
+                                {selectedPlan.toUpperCase()} PLAN
+                            </div>
+                            <h3 className={`text-xl font-bold ${theme.text} mb-2`}>Pay ₹{currentAmount} via UPI</h3>
                             <p className={theme.textMuted}>Scan the QR code or use UPI ID to pay</p>
                         </div>
 
@@ -287,7 +315,9 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
                         <div className={`text-center p-4 rounded-xl ${isDark ? 'bg-white/5' : 'bg-gray-50'} border ${theme.border}`}>
                             <p className={`text-xs ${theme.textMuted} mb-1`}>UPI ID</p>
                             <p className={`font-mono font-bold ${theme.text}`}>{UPI_ID}</p>
-                            <p className={`text-xs ${theme.textMuted} mt-2`}>Amount: <span className="font-bold text-amber-500">₹{AMOUNT}</span></p>
+                            <p className={`text-xs ${theme.textMuted} mt-2`}>
+                                Amount: <span className={`font-bold ${selectedPlan === 'pro' ? 'text-amber-500' : 'text-blue-500'}`}>₹{currentAmount}</span>
+                            </p>
                         </div>
 
                         {/* Transaction ID Input */}
@@ -312,7 +342,7 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
                         <button
                             onClick={handlePaymentSubmit}
                             disabled={transactionId.length !== 4 || isSubmitting}
-                            className={`w-full py-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2`}
+                            className={`w-full py-4 rounded-xl ${selectedPlan === 'pro' ? 'bg-gradient-to-r from-amber-500 to-orange-500' : 'bg-gradient-to-r from-blue-500 to-blue-600'} text-white font-bold shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2`}
                         >
                             {isSubmitting ? (
                                 <>
@@ -328,7 +358,7 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
 
                         <p className={`text-xs ${theme.textMuted} text-center`}>
                             After submitting, you'll be redirected to WhatsApp to confirm with our team.
-                            Your Pro campaign will be activated within 24 hours.
+                            Your {selectedPlan} campaign will be activated within 24 hours.
                         </p>
                     </div>
                 )}

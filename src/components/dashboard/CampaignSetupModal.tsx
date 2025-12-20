@@ -9,7 +9,7 @@ interface CampaignSetupModalProps {
     isOpen: boolean;
     onClose: () => void;
     onSubmit: (data: { name: string; description: string; tags: string[] }) => void;
-    plan: 'free' | 'pro' | 'enterprise';
+    plan: 'free' | 'basic' | 'pro' | 'enterprise';
     isLoading?: boolean;
 }
 
@@ -70,6 +70,12 @@ export default function CampaignSetupModal({
                 return (
                     <span className="px-3 py-1 text-xs font-bold bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-full">
                         PRO
+                    </span>
+                );
+            case 'basic':
+                return (
+                    <span className="px-3 py-1 text-xs font-bold bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-full">
+                        BASIC
                     </span>
                 );
             case 'enterprise':
@@ -180,10 +186,16 @@ export default function CampaignSetupModal({
                                         <strong>Free Campaign:</strong> Valid for 1 month with up to 200 creations.
                                     </p>
                                 </>
+                            ) : plan === 'basic' ? (
+                                <>
+                                    <p className={theme.textSecondary}>
+                                        <strong>Basic Campaign:</strong> No expiry, 400 creations, high-quality exports.
+                                    </p>
+                                </>
                             ) : plan === 'pro' ? (
                                 <>
                                     <p className={theme.textSecondary}>
-                                        <strong>Pro Campaign:</strong> No expiry, 500 creations/month, bulk creation enabled.
+                                        <strong>Pro Campaign:</strong> No expiry, 800 creations, bulk creation enabled.
                                     </p>
                                 </>
                             ) : (
@@ -202,7 +214,9 @@ export default function CampaignSetupModal({
                     onClick={handleSubmit}
                     disabled={!name.trim() || isLoading}
                     className={`w-full py-4 rounded-xl font-bold shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed ${plan === 'pro'
-                            ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:shadow-xl'
+                        ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:shadow-xl'
+                        : plan === 'basic'
+                            ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white hover:shadow-xl'
                             : plan === 'enterprise'
                                 ? 'bg-gradient-to-r from-purple-500 to-indigo-500 text-white hover:shadow-xl'
                                 : `${theme.button} ${theme.buttonHover}`

@@ -5,7 +5,7 @@ export interface UserProfile {
     photoURL: string | null;
     subscription?: Subscription;
     role?: 'user' | 'admin';
-    plan?: 'free' | 'pro' | 'enterprise';
+    plan?: 'free' | 'basic' | 'pro' | 'enterprise';
     usage?: UserUsage;
 }
 
@@ -17,7 +17,7 @@ export interface UserUsage {
 }
 
 export interface Subscription {
-    plan: 'pro' | 'free' | 'enterprise';
+    plan: 'free' | 'basic' | 'pro' | 'enterprise';
     status: 'active' | 'inactive' | 'expired';
     expiry: number; // Timestamp
     downloadCredits?: number;
@@ -39,7 +39,7 @@ export interface Campaign {
     views?: number; // Track how many times the public link was used
     downloads?: number; // Track how many times images were downloaded
     customSlug?: string;
-    plan?: 'free' | 'pro'; // Campaign plan type
+    plan?: 'free' | 'basic' | 'pro'; // Campaign plan type
     downloadLimit?: number; // Max downloads allowed (200 for free)
     expiresAt?: number; // Timestamp when campaign expires (1 month for free)
 }

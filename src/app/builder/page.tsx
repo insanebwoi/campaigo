@@ -58,7 +58,7 @@ function BuilderContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const campaignId = searchParams.get('campaignId');
-    const planParam = searchParams.get('plan') as 'free' | 'pro' | null;
+    const planParam = searchParams.get('plan') as 'free' | 'basic' | 'pro' | null;
 
     const [baseImage, setBaseImage] = useState<string | null>(null);
     const [templates, setTemplates] = useState<Template[]>([]);
@@ -232,24 +232,30 @@ function BuilderContent() {
                     campaignData.downloadLimit = 200;
                     campaignData.downloads = 0;
                     campaignData.expiresAt = Date.now() + (30 * 24 * 60 * 60 * 1000); // 30 days
-                } else {
-                    // Pro plan: 500 creations/month, no expiry
-                    campaignData.downloadLimit = 500;
+                } else if (plan === 'basic') {
+                    // Basic plan: 400 creations, no expiry
+                    campaignData.downloadLimit = 400;
                     campaignData.downloads = 0;
-                    campaignData.expiresAt = null; // No expiry for Pro
+                    campaignData.expiresAt = null; // No expiry
+                } else {
+                    // Pro plan: 800 creations, no expiry
+                    campaignData.downloadLimit = 800;
+                    campaignData.downloads = 0;
+                    campaignData.expiresAt = null; // No expiry
                 }
 
                 const docRef = await addDoc(collection(db, "campaigns"), campaignData);
                 setSavedCampaignId(docRef.id);
 
-                // If Pro plan, mark one Pro credit as used
-                if (plan === 'pro') {
+                // If paid plan (basic or pro), mark one credit as used
+                if (plan === 'basic' || plan === 'pro') {
                     try {
-                        // Find an unused approved Pro credit for this user
+                        // Find an unused approved credit for this user with matching plan
                         const proRequestsQuery = query(
                             collection(db, "proRequests"),
                             where("userId", "==", user.uid),
-                            where("status", "==", "approved")
+                            where("status", "==", "approved"),
+                            where("plan", "==", plan)
                         );
                         const proRequestsSnapshot = await getDocs(proRequestsQuery);
 
@@ -269,7 +275,7 @@ function BuilderContent() {
                             });
                         }
                     } catch (proError) {
-                        console.error("Error marking Pro credit as used:", proError);
+                        console.error("Error marking credit as used:", proError);
                         // Don't fail the save, just log the error
                     }
                 }

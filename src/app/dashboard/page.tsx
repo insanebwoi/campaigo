@@ -15,7 +15,7 @@ import {
     Trash2, Edit, X, ChevronLeft, ChevronRight, Eye, Plus, LogOut, Settings,
     Grid, List, Search, Sun, Moon, BarChart3, Clock, Image as ImageIcon,
     ExternalLink, Copy, MoreVertical, Filter, Calendar, TrendingUp, Layers,
-    Activity, Zap, Target, Award, Download, Table, FileSpreadsheet, Sparkles
+    Activity, Zap, Target, Award, Download, Table, FileSpreadsheet, Sparkles, Check
 } from "lucide-react";
 import BulkCreateModal from "@/components/dashboard/BulkCreateModal";
 import PlanSelectionModal from "@/components/dashboard/PlanSelectionModal";
@@ -61,11 +61,14 @@ export default function Dashboard() {
         }
     };
 
-    // Fetch unused Pro credits (approved but not used)
+    // State for tracking unused credits by plan type
+    const [unusedBasicCredits, setUnusedBasicCredits] = useState<number>(0);
+
+    // Fetch unused credits (approved but not used)
     const fetchProCredits = async () => {
         if (!user) return;
         try {
-            // Get all approved pro requests for this user
+            // Get all approved requests for this user
             const q = query(
                 collection(db, "proRequests"),
                 where("userId", "==", user.uid),
@@ -73,18 +76,25 @@ export default function Dashboard() {
             );
             const querySnapshot = await getDocs(q);
 
-            // Count how many are unused (usedAt is null/undefined)
-            let unusedCount = 0;
+            // Count unused credits by plan type
+            let proCount = 0;
+            let basicCount = 0;
             querySnapshot.forEach((doc) => {
                 const data = doc.data();
                 if (!data.usedAt) {
-                    unusedCount++;
+                    if (data.plan === 'basic') {
+                        basicCount++;
+                    } else {
+                        // Default to pro for backwards compatibility
+                        proCount++;
+                    }
                 }
             });
 
-            setUnusedProCredits(unusedCount);
+            setUnusedProCredits(proCount);
+            setUnusedBasicCredits(basicCount);
         } catch (error) {
-            console.error("Error fetching pro credits:", error);
+            console.error("Error fetching credits:", error);
         }
     };
 
@@ -274,6 +284,75 @@ export default function Dashboard() {
                         </div>
                     </div>
 
+                    {/* Basic Campaign Banner - Show if user has unused Basic credits */}
+                    {unusedBasicCredits > 0 && (
+                        <div className={`mb-8 rounded-2xl border-2 overflow-hidden ${isDark ? 'border-blue-500/30 bg-gradient-to-br from-blue-500/5 to-blue-600/5' : 'border-blue-400 bg-gradient-to-br from-blue-50 to-indigo-50'}`}>
+                            {/* Header */}
+                            <div className={`px-6 py-4 flex items-center justify-between ${isDark ? 'bg-blue-500/10 border-b border-blue-500/20' : 'bg-blue-100/50 border-b border-blue-200'}`}>
+                                <div className="flex items-center gap-3">
+                                    <span className={`text-sm font-semibold ${theme.textSecondary}`}>Current Plan:</span>
+                                    <span className="px-3 py-1 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-sm font-bold rounded-full shadow-sm">
+                                        BASIC
+                                    </span>
+                                </div>
+                                <span className={`px-3 py-1 rounded-full text-xs font-semibold ${isDark ? 'bg-green-500/20 text-green-400' : 'bg-green-100 text-green-700'}`}>
+                                    Active
+                                </span>
+                            </div>
+
+                            {/* Body */}
+                            <div className="p-6">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                                    <div className={`flex items-center gap-3 p-3 rounded-xl ${isDark ? 'bg-white/5' : 'bg-white/80'}`}>
+                                        <div className={`w-10 h-10 rounded-lg ${isDark ? 'bg-green-500/10' : 'bg-green-50'} flex items-center justify-center`}>
+                                            <Clock className={`w-5 h-5 ${isDark ? 'text-green-400' : 'text-green-600'}`} />
+                                        </div>
+                                        <div>
+                                            <p className={`text-xs ${theme.textMuted}`}>Campaign Validity</p>
+                                            <p className={`font-bold ${theme.text}`}>Unlimited</p>
+                                        </div>
+                                    </div>
+
+                                    <div className={`flex items-center gap-3 p-3 rounded-xl ${isDark ? 'bg-white/5' : 'bg-white/80'}`}>
+                                        <div className={`w-10 h-10 rounded-lg ${isDark ? 'bg-blue-500/10' : 'bg-blue-50'} flex items-center justify-center`}>
+                                            <Download className={`w-5 h-5 ${isDark ? 'text-blue-400' : 'text-blue-600'}`} />
+                                        </div>
+                                        <div>
+                                            <p className={`text-xs ${theme.textMuted}`}>Downloads / Campaign</p>
+                                            <p className={`font-bold ${theme.text}`}>400</p>
+                                        </div>
+                                    </div>
+
+                                    <div className={`flex items-center gap-3 p-3 rounded-xl ${isDark ? 'bg-white/5' : 'bg-white/80'}`}>
+                                        <div className={`w-10 h-10 rounded-lg ${isDark ? 'bg-blue-500/10' : 'bg-blue-50'} flex items-center justify-center`}>
+                                            <Check className={`w-5 h-5 ${isDark ? 'text-blue-400' : 'text-blue-600'}`} />
+                                        </div>
+                                        <div>
+                                            <p className={`text-xs ${theme.textMuted}`}>High Quality</p>
+                                            <p className={`font-bold ${theme.text}`}>Enabled</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Credits info */}
+                                {unusedBasicCredits > 1 && (
+                                    <p className={`text-sm ${theme.textMuted} mb-4 text-center`}>
+                                        You have <span className="font-bold text-blue-500">{unusedBasicCredits}</span> Basic campaign credits available
+                                    </p>
+                                )}
+
+                                {/* CTA Button */}
+                                <button
+                                    onClick={() => router.push('/builder?plan=basic')}
+                                    className="w-full py-4 bg-gradient-to-r from-blue-500 to-blue-600 text-white font-bold text-lg rounded-xl shadow-lg hover:shadow-xl transition-all hover:scale-[1.02] flex items-center justify-center gap-2"
+                                >
+                                    <Sparkles className="w-5 h-5" />
+                                    Design Campaign Now!
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
                     {/* Pro Campaign Banner - Show if user has unused Pro credits */}
                     {unusedProCredits > 0 && (
                         <div className={`mb-8 rounded-2xl border-2 overflow-hidden ${isDark ? 'border-amber-500/30 bg-gradient-to-br from-amber-500/5 to-orange-500/5' : 'border-amber-400 bg-gradient-to-br from-amber-50 to-orange-50'}`}>
@@ -309,7 +388,7 @@ export default function Dashboard() {
                                         </div>
                                         <div>
                                             <p className={`text-xs ${theme.textMuted}`}>Downloads / Campaign</p>
-                                            <p className={`font-bold ${theme.text}`}>500</p>
+                                            <p className={`font-bold ${theme.text}`}>800</p>
                                         </div>
                                     </div>
 
