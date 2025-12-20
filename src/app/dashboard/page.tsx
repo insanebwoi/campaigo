@@ -15,8 +15,9 @@ import {
     Trash2, Edit, X, ChevronLeft, ChevronRight, Eye, Plus, LogOut, Settings,
     Grid, List, Search, Sun, Moon, BarChart3, Clock, Image as ImageIcon,
     ExternalLink, Copy, MoreVertical, Filter, Calendar, TrendingUp, Layers,
-    Activity, Zap, Target, Award, Download
+    Activity, Zap, Target, Award, Download, Table, FileSpreadsheet
 } from "lucide-react";
+import BulkCreateModal from "@/components/dashboard/BulkCreateModal";
 
 export default function Dashboard() {
     const { user, logout } = useAuth();
@@ -28,6 +29,7 @@ export default function Dashboard() {
     const [searchQuery, setSearchQuery] = useState("");
     const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
     const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+    const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
 
     const fetchCampaigns = async () => {
         if (!user) return;
@@ -214,13 +216,22 @@ export default function Dashboard() {
                                 Welcome back! Here's your campaign performance overview
                             </p>
                         </div>
-                        <Link
-                            href="/builder"
-                            className={`inline-flex items-center justify-center gap-2 ${theme.button} ${theme.buttonHover} px-6 py-3 rounded-xl font-semibold transition-all shadow-lg hover:shadow-xl hover:scale-105`}
-                        >
-                            <Plus className="w-5 h-5" />
-                            <span>Create Campaign</span>
-                        </Link>
+                        <div className="flex flex-col sm:flex-row gap-3">
+                            <button
+                                onClick={() => setIsBulkModalOpen(true)}
+                                className={`inline-flex items-center justify-center gap-2 ${theme.buttonSecondary} border ${theme.border} ${theme.text} px-6 py-3 rounded-xl font-semibold transition-all shadow-sm hover:shadow-md hover:scale-105`}
+                            >
+                                <Table className="w-5 h-5 text-amber-500" />
+                                <span>Bulk Create</span>
+                            </button>
+                            <Link
+                                href="/builder"
+                                className={`inline-flex items-center justify-center gap-2 ${theme.button} ${theme.buttonHover} px-6 py-3 rounded-xl font-semibold transition-all shadow-lg hover:shadow-xl hover:scale-105`}
+                            >
+                                <Plus className="w-5 h-5" />
+                                <span>Create Campaign</span>
+                            </Link>
+                        </div>
                     </div>
 
                     {/* Enhanced Stats Cards */}
@@ -774,6 +785,12 @@ export default function Dashboard() {
                         </div>
                     </div>
                 )}
+                {/* Bulk Create Modal */}
+                <BulkCreateModal
+                    isOpen={isBulkModalOpen}
+                    onClose={() => setIsBulkModalOpen(false)}
+                    campaigns={campaigns}
+                />
             </div>
         </ProtectedRoute>
     );

@@ -120,25 +120,26 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     const img = new fabric.FabricImage(imgElement);
 
                     // Determine dimensions
-                    let width, height, scale;
+                    let width, height, scaleX, scaleY;
 
                     if (canvasWidth && canvasHeight) {
                         // Use provided dimensions
                         width = canvasWidth;
                         height = canvasHeight;
-                        // Calculate scale to cover the canvas
-                        const scaleX = width / (img.width || 1);
-                        const scaleY = height / (img.height || 1);
-                        scale = Math.max(scaleX, scaleY);
+                        // Use independent scales to perfectly match the design aspect ratio
+                        scaleX = width / (img.width || 1);
+                        scaleY = height / (img.height || 1);
                     } else {
                         // New project - Calculate based on image
                         const maxWidth = 1200;
-                        scale = (img.width && img.width > maxWidth) ? maxWidth / img.width : 1;
-                        width = (img.width || 1200) * scale;
-                        height = (img.height || 800) * scale;
+                        const scaleFactor = (img.width && img.width > maxWidth) ? maxWidth / img.width : 1;
+                        width = (img.width || 1200) * scaleFactor;
+                        height = (img.height || 800) * scaleFactor;
+                        scaleX = scaleFactor;
+                        scaleY = scaleFactor;
                     }
 
-                    baseScale.current = scale;
+                    baseScale.current = Math.min(scaleX, scaleY);
                     originalSize.current = { width, height };
 
                     // @ts-ignore
@@ -147,14 +148,14 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     canvas.setDimensions({ width, height });
 
                     img.set({
-                        scaleX: scale,
-                        scaleY: scale,
+                        scaleX: scaleX,
+                        scaleY: scaleY,
                         selectable: false,
                         evented: false,
-                        left: width / 2,
-                        top: height / 2,
-                        originX: 'center',
-                        originY: 'center'
+                        left: 0,
+                        top: 0,
+                        originX: 'left',
+                        originY: 'top'
                     });
 
                     canvas.backgroundImage = img;
@@ -753,6 +754,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     // @ts-ignore
                     textbox.id = el.id;
                     fabricCanvas.add(textbox);
+                    fabricCanvas.requestRenderAll();
                 };
 
                 loadFont();

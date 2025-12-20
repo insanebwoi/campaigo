@@ -240,21 +240,76 @@ export default function ApiDocsPage() {
                             isDark={isDark}
                             theme={theme}
                         >
-                            <div>
-                                <h4 className={`font-semibold ${theme.text} mb-3`}>Request Body</h4>
-                                <CodeBlock isDark={isDark} language="json" code={`{
+                            <div className="grid md:grid-cols-2 gap-6">
+                                <div>
+                                    <h4 className={`font-semibold ${theme.text} mb-3`}>Request Body</h4>
+                                    <CodeBlock isDark={isDark} language="json" code={`{
   "fields": {
     "name": "John Doe",
     "photo": "https://example.com/photo.jpg"
   }
 }`} />
+                                </div>
+                                <div>
+                                    <h4 className={`font-semibold ${theme.text} mb-3`}>Response</h4>
+                                    <CodeBlock isDark={isDark} language="json" code={`{
+  "success": true,
+  "prefilledUrl": "https://cpg.io/c?id=abc&field_name=John...",
+  "elements": [...]
+}`} />
+                                </div>
+                            </div>
+                            <div className="space-y-4">
+                                <h4 className={`font-semibold ${theme.text}`}>Implementation Examples</h4>
+                                <div className="space-y-4">
+                                    <div>
+                                        <p className="text-xs font-mono text-blue-500 mb-2">Python (Requests)</p>
+                                        <CodeBlock isDark={isDark} code={`import requests
+
+payload = {"fields": {"name": "John", "photo": "https://..."}}
+headers = {"x-api-key": "your_key", "Content-Type": "application/json"}
+response = requests.post("https://cpg.io/api/campaigns/abc/generate", json=payload, headers=headers)
+print(response.json()['prefilledUrl'])`} />
+                                    </div>
+                                    <div>
+                                        <p className="text-xs font-mono text-green-500 mb-2">Node.js (Fetch)</p>
+                                        <CodeBlock isDark={isDark} code={`const response = await fetch('https://cpg.io/api/campaigns/abc/generate', {
+  method: 'POST',
+  headers: { 'x-api-key': 'your_key', 'Content-Type': 'application/json' },
+  body: JSON.stringify({ fields: { name: 'John' } })
+});
+const data = await response.json();`} />
+                                    </div>
+                                </div>
+                            </div>
+                        </EndpointCard>
+
+                        {/* Bulk Generate */}
+                        <EndpointCard
+                            method="POST"
+                            endpoint="/api/campaigns/{id}/bulk"
+                            description="Bulk generate pre-filled links for multiple recipients"
+                            isDark={isDark}
+                            theme={theme}
+                        >
+                            <div>
+                                <h4 className={`font-semibold ${theme.text} mb-3`}>Request Body</h4>
+                                <CodeBlock isDark={isDark} language="json" code={`{
+  "rows": [
+    { "name": "Alice", "photo": "https..." },
+    { "name": "Bob", "photo": "https..." }
+  ]
+}`} />
                             </div>
                             <div>
-                                <h4 className={`font-semibold ${theme.text} mb-3`}>Example Request</h4>
-                                <CodeBlock isDark={isDark} code={`curl -X POST "https://yoursite.com/api/campaigns/abc123/generate" \\
-  -H "Content-Type: application/json" \\
-  -H "x-api-key: cpg_your_api_key_here" \\
-  -d '{"fields": {"name": "John Doe", "photo": "https://..."}}'`} />
+                                <h4 className={`font-semibold ${theme.text} mb-3`}>Response</h4>
+                                <CodeBlock isDark={isDark} language="json" code={`{
+  "success": true,
+  "results": [
+    { "prefilledUrl": "...", "fields": { "name": "Alice" } },
+    { "prefilledUrl": "...", "fields": { "name": "Bob" } }
+  ]
+}`} />
                             </div>
                         </EndpointCard>
 
