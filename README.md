@@ -39,12 +39,6 @@ Campaigo is a subscription-based campaign creation platform where users can crea
 - **Firebase**: Configured in `src/lib/firebase.ts`.
 - **Storage**: Configured in `src/lib/storage.ts` with the provided API key.
 
-## Admin Access
-
-To access the admin panel:
-1.  Sign up as a user.
-2.  In `src/context/AuthContext.tsx`, add your email to the `adminEmails` array or manually update your user document in Firestore to have `role: 'admin'`.
-3.  Navigate to `/admin`.
 
 ## Project Structure
 
@@ -53,3 +47,4 @@ To access the admin panel:
 - `src/context`: React Context (Auth).
 - `src/lib`: Utilities (Firebase, Storage).
 - `src/types`: TypeScript definitions.
+

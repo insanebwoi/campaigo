@@ -287,20 +287,19 @@ function StepFormModal({
                 />
             )}
 
-            <div className={`fixed inset-0 min-h-screen ${theme.bgTertiary} flex items-center justify-center p-4 overflow-hidden`}>
+            <div className={`flex flex-col flex-1 items-center justify-center p-4 sm:p-8 relative`}>
                 {/* Background Decorations */}
                 <div className={`absolute top-20 left-20 w-72 h-72 ${isDark ? 'bg-amber-500/10' : 'bg-amber-100'} rounded-full blur-3xl opacity-60`}></div>
                 <div className={`absolute bottom-20 right-20 w-96 h-96 ${isDark ? 'bg-blue-500/10' : 'bg-blue-50'} rounded-full blur-3xl opacity-40`}></div>
 
-                <StandardModal
-                    isOpen={true}
-                    onClose={() => { }} // Wizard shouldn't really close on public page
-                    title={campaignName}
-                >
-                    <div className="space-y-6">
-                        {campaignDescription && (
-                            <p className={`text-sm ${theme.textMuted}`}>{campaignDescription}</p>
-                        )}
+                <div className={`w-full max-w-xl ${theme.bgSecondary} rounded-3xl shadow-2xl border ${theme.border} p-6 sm:p-10 relative z-10 animate-in fade-in zoom-in duration-500`}>
+                    <div className="space-y-8">
+                        <div>
+                            <h1 className={`text-2xl sm:text-3xl font-bold ${theme.text} mb-2`}>{campaignName}</h1>
+                            {campaignDescription && (
+                                <p className={`text-sm sm:text-base ${theme.textMuted}`}>{campaignDescription}</p>
+                            )}
+                        </div>
 
                         {/* Progress bar */}
                         <div>
@@ -310,7 +309,7 @@ function StepFormModal({
                             </div>
                             <div className={`w-full h-2 ${isDark ? 'bg-white/5' : 'bg-gray-100'} rounded-full overflow-hidden`}>
                                 <div
-                                    className={`h-full ${theme.accent} rounded-full transition-all duration-300 ease-out`}
+                                    className={`h-full ${theme.accent} rounded-full transition-all duration-500 ease-out`}
                                     style={{ width: `${progress}%` }}
                                 />
                             </div>
@@ -321,7 +320,7 @@ function StepFormModal({
                                     <div
                                         key={index}
                                         className={`w-2 h-2 rounded-full transition-all duration-300 ${index < currentStep ? 'bg-amber-400' :
-                                            index === currentStep ? `${isDark ? 'bg-white' : 'bg-[#1A1D26]'} w-6` :
+                                            index === currentStep ? `${isDark ? 'bg-white' : 'bg-gray-900'} w-6` :
                                                 isDark ? 'bg-white/10' : 'bg-gray-200'
                                             }`}
                                     />
@@ -330,18 +329,18 @@ function StepFormModal({
                         </div>
 
                         {/* Form field */}
-                        <div className={`min-h-[200px] flex flex-col transition-all duration-150 ${isAnimating ? 'opacity-0 translate-x-4' : 'opacity-100 translate-x-0'}`}>
+                        <div className={`min-h-[220px] flex flex-col transition-all duration-150 ${isAnimating ? 'opacity-0 translate-x-4' : 'opacity-100 translate-x-0'}`}>
                             {currentField && (
                                 <>
-                                    <div className="flex items-center gap-3 mb-6">
-                                        <div className={`w-10 h-10 ${theme.bgSecondary} rounded-xl flex items-center justify-center ${theme.textSecondary}`}>
+                                    <div className="flex items-center gap-4 mb-6">
+                                        <div className={`w-12 h-12 ${isDark ? 'bg-white/5' : 'bg-gray-50'} rounded-2xl flex items-center justify-center ${theme.textSecondary} border ${theme.border}`}>
                                             {getFieldIcon(currentField.type)}
                                         </div>
                                         <div>
-                                            <label className={`block text-lg font-semibold ${theme.text}`}>
+                                            <label className={`block text-xl font-bold ${theme.text}`}>
                                                 {currentField.fieldName}
                                             </label>
-                                            <span className={`text-sm ${theme.textMuted} capitalize`}>{currentField.type} field</span>
+                                            <span className={`text-sm ${theme.textMuted} font-medium`}>Please provide your information</span>
                                         </div>
                                     </div>
 
@@ -350,8 +349,8 @@ function StepFormModal({
                                             type={currentField.type === 'number' ? 'number' : 'text'}
                                             value={formValues[currentField.fieldName!] || ''}
                                             onChange={(e) => onInputChange(currentField.fieldName!, e.target.value)}
-                                            className={`w-full border-2 ${theme.border} rounded-xl px-5 py-4 text-lg focus:border-amber-500 focus:ring-0 outline-none transition-all ${theme.input} focus:bg-white dark:focus:bg-black/40`}
-                                            placeholder={`Enter your ${currentField.fieldName?.toLowerCase()}`}
+                                            className={`w-full border-2 ${theme.border} rounded-2xl px-6 py-5 text-xl focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 outline-none transition-all ${theme.input} focus:bg-white dark:focus:bg-black/40`}
+                                            placeholder={`Enter ${currentField.fieldName?.toLowerCase()}...`}
                                             autoFocus
                                         />
                                     )}
@@ -367,35 +366,32 @@ function StepFormModal({
                                             />
 
                                             {formValues[currentField.fieldName!] ? (
-                                                <div className="relative group">
+                                                <div className="relative group cursor-pointer" onClick={() => fileInputRef.current?.click()}>
                                                     <img
                                                         src={formValues[currentField.fieldName!]}
                                                         alt="Preview"
-                                                        className={`w-40 h-40 object-cover shadow-lg border-4 ${isDark ? 'border-gray-800' : 'border-white'} ${currentField.cropShape === 'circle' ? 'rounded-full' :
-                                                            currentField.borderRadius ? `rounded-[${currentField.borderRadius}%]` : 'rounded-2xl'
+                                                        className={`w-48 h-48 object-cover shadow-2xl border-4 ${isDark ? 'border-white/10' : 'border-white'} ${currentField.cropShape === 'circle' ? 'rounded-full' :
+                                                            currentField.borderRadius ? `rounded-[${currentField.borderRadius}%]` : 'rounded-3xl'
                                                             }`}
                                                         style={currentField.borderRadius && currentField.cropShape !== 'circle' ? {
                                                             borderRadius: `${currentField.borderRadius}%`
                                                         } : undefined}
                                                     />
-                                                    <button
-                                                        onClick={() => fileInputRef.current?.click()}
-                                                        className="absolute inset-0 bg-black/70 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
-                                                    >
-                                                        <span className="text-white font-medium">Change Photo</span>
-                                                    </button>
+                                                    <div className="absolute inset-0 bg-black/60 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                                        <span className="text-white font-bold text-sm">Change Photo</span>
+                                                    </div>
                                                 </div>
                                             ) : (
                                                 <button
                                                     onClick={() => fileInputRef.current?.click()}
-                                                    className={`w-full border-2 border-dashed ${theme.border} rounded-2xl p-10 hover:border-amber-500 ${theme.bgSecondary} transition-all flex flex-col items-center gap-4`}
+                                                    className={`w-full border-2 border-dashed ${theme.border} rounded-3xl p-12 hover:border-amber-500 hover:bg-amber-500/5 ${isDark ? 'bg-white/[0.02]' : 'bg-gray-50'} transition-all flex flex-col items-center gap-4 group`}
                                                 >
-                                                    <div className={`w-16 h-16 rounded-2xl ${isDark ? 'bg-white/5' : 'bg-gray-100'} flex items-center justify-center`}>
-                                                        <Image className={`w-8 h-8 ${theme.textMuted}`} />
+                                                    <div className={`w-20 h-20 rounded-2xl ${isDark ? 'bg-white/5' : 'bg-white'} border ${theme.border} flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform`}>
+                                                        <Image className={`w-10 h-10 ${theme.textMuted}`} />
                                                     </div>
                                                     <div className="text-center">
-                                                        <span className={`block ${theme.text} font-semibold mb-1`}>Upload Photo</span>
-                                                        <span className={`text-sm ${theme.textMuted}`}>Click to select an image</span>
+                                                        <span className={`block ${theme.text} font-bold text-lg mb-1`}>Upload Photo</span>
+                                                        <span className={`text-sm ${theme.textMuted}`}>PNG, JPG up to 10MB</span>
                                                     </div>
                                                 </button>
                                             )}
@@ -406,11 +402,11 @@ function StepFormModal({
                         </div>
 
                         {/* Navigation buttons */}
-                        <div className="flex gap-3">
+                        <div className="flex gap-4 pt-4">
                             {currentStep > 0 && (
                                 <button
                                     onClick={handleBack}
-                                    className={`flex-1 py-4 rounded-xl border-2 ${theme.border} ${theme.text} font-semibold ${theme.buttonSecondary} transition-all flex items-center justify-center gap-2`}
+                                    className={`flex-1 py-5 rounded-2xl border ${theme.border} ${theme.text} font-bold ${theme.buttonSecondary} ${theme.buttonSecondaryHover} transition-all flex items-center justify-center gap-2`}
                                 >
                                     <ArrowLeft className="w-5 h-5" />
                                     Back
@@ -419,27 +415,27 @@ function StepFormModal({
                             <button
                                 onClick={handleNext}
                                 disabled={isCurrentValueEmpty && currentField?.type !== 'image'}
-                                className={`flex-1 py-4 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 ${isCurrentValueEmpty && currentField?.type !== 'image'
-                                    ? isDark ? 'bg-white/5 text-gray-600' : 'bg-gray-100 text-gray-400'
-                                    : `${theme.button} ${theme.buttonHover} shadow-lg hover:shadow-xl`
+                                className={`flex-1 py-5 rounded-2xl font-bold transition-all flex items-center justify-center gap-2 ${isCurrentValueEmpty && currentField?.type !== 'image'
+                                    ? isDark ? 'bg-white/5 text-gray-600 border border-white/5' : 'bg-gray-100 text-gray-400 border border-gray-200'
+                                    : `${theme.button} ${theme.buttonHover} shadow-xl hover:shadow-2xl hover:-translate-y-0.5 active:translate-y-0`
                                     }`}
                             >
                                 {isLastStep ? (
                                     <>
-                                        Generate Image
+                                        Generate Now
                                         <Sparkles className="w-5 h-5" />
                                     </>
                                 ) : (
                                     <>
-                                        Next
+                                        Next Step
                                         <ArrowRight className="w-5 h-5" />
                                     </>
                                 )}
                             </button>
                         </div>
                     </div>
-                </StandardModal>
-            </div>
+                </div>
+            </div >
         </>
     );
 }
@@ -527,35 +523,44 @@ function PreviewModal({
     const { theme, isDark } = useTheme();
 
     return (
-        <div className={`fixed inset-0 min-h-screen ${theme.bgTertiary} flex items-center justify-center p-4 overflow-hidden`}>
+        <div className={`flex flex-col flex-1 items-center justify-center p-4 sm:p-8 relative`}>
             {/* Background Decorations */}
             <div className={`absolute top-20 right-20 w-72 h-72 ${isDark ? 'bg-emerald-500/10' : 'bg-emerald-100'} rounded-full blur-3xl opacity-60`}></div>
             <div className={`absolute bottom-20 left-20 w-96 h-96 ${isDark ? 'bg-amber-500/10' : 'bg-amber-100'} rounded-full blur-3xl opacity-40`}></div>
 
-            <StandardModal
-                isOpen={true}
-                onClose={onRestart}
-                title="Your Image is Ready!"
-            >
-                <div className="space-y-6">
+            <div className={`w-full max-w-xl ${theme.bgSecondary} rounded-3xl shadow-2xl border ${theme.border} p-6 sm:p-10 relative z-10 animate-in fade-in zoom-in duration-500`}>
+                <div className="space-y-8">
+                    <div className="text-center">
+                        <div className={`w-16 h-16 ${isDark ? 'bg-emerald-500/10' : 'bg-emerald-50'} text-emerald-500 rounded-2xl flex items-center justify-center mx-auto mb-4 border ${isDark ? 'border-emerald-500/20' : 'border-emerald-100'}`}>
+                            <Sparkles className="w-8 h-8" />
+                        </div>
+                        <h2 className={`text-2xl sm:text-3xl font-bold ${theme.text}`}>Your Image is Ready!</h2>
+                        <p className={`${theme.textMuted} mt-2`}>Download or share your personalized graphic</p>
+                    </div>
+
                     {/* Preview */}
-                    <div className={`p-4 rounded-2xl border ${theme.border} ${isDark ? 'bg-black/20' : 'bg-gray-50'}`}>
-                        <div className="aspect-[4/5] relative overflow-hidden rounded-xl">
+                    <div className={`p-3 rounded-2xl border ${theme.border} ${isDark ? 'bg-black/40' : 'bg-gray-50'} shadow-inner`}>
+                        <div className="aspect-[4/5] relative overflow-hidden rounded-xl bg-white/5">
                             {isGenerating ? (
                                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                    <div className="w-12 h-12 border-4 border-gray-200 border-t-amber-500 rounded-full animate-spin mb-4"></div>
-                                    <p className={`${theme.textMuted} font-medium`}>Creating your image...</p>
+                                    <div className="w-16 h-16 border-4 border-gray-200 border-t-amber-500 rounded-full animate-spin mb-6"></div>
+                                    <p className={`${theme.text} font-bold animate-pulse`}>Crafting your visual...</p>
                                 </div>
                             ) : generatedImage ? (
                                 <img
                                     src={generatedImage}
                                     alt="Generated"
-                                    className="w-full h-full object-contain"
+                                    className="w-full h-full object-contain animate-in fade-in duration-700"
                                 />
                             ) : (
-                                <div className="absolute inset-0 flex flex-col items-center justify-center text-[#9CA3AF]">
-                                    <p>Unable to generate image</p>
-                                    <button onClick={onRestart} className="mt-2 text-amber-600 underline">Try again</button>
+                                <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400 p-6 text-center">
+                                    <p className="mb-4">We encountered a small hiccup generating your image.</p>
+                                    <button
+                                        onClick={onRestart}
+                                        className={`px-6 py-2 rounded-xl ${theme.button} font-bold shadow-lg`}
+                                    >
+                                        Try Again
+                                    </button>
                                 </div>
                             )}
                         </div>
@@ -563,42 +568,47 @@ function PreviewModal({
 
                     {/* Action buttons */}
                     <div className="space-y-4">
-                        <div className="flex gap-3">
+                        <div className="flex flex-col sm:flex-row gap-3">
                             <button
                                 onClick={handleDownload}
                                 disabled={isGenerating || !generatedImage}
-                                className={`flex-1 py-4 rounded-xl ${theme.button} ${theme.buttonHover} text-white font-semibold shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50`}
+                                className={`flex-[2] py-5 rounded-2xl ${theme.button} ${theme.buttonHover} font-bold shadow-xl hover:shadow-2xl hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:grayscale`}
                             >
-                                <Download className="w-5 h-5" />
-                                Download
+                                <Download className="w-6 h-6" />
+                                Download PNG
                             </button>
-                            <button
-                                onClick={handleShare}
-                                disabled={isGenerating || !generatedImage}
-                                className={`py-4 px-5 rounded-xl border-2 ${theme.border} ${theme.text} font-semibold ${theme.buttonSecondary} transition-all disabled:opacity-50`}
-                            >
-                                <Share2 className="w-5 h-5" />
-                            </button>
-                            <button
-                                onClick={handleCopy}
-                                disabled={isGenerating || !generatedImage}
-                                className={`py-4 px-5 rounded-xl border-2 transition-all disabled:opacity-50 ${copied
-                                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-500'
-                                    : `${theme.border} ${theme.text} ${theme.buttonSecondary}`
-                                    }`}
-                            >
-                                {copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
-                            </button>
+                            <div className="flex gap-3 flex-1">
+                                <button
+                                    onClick={handleShare}
+                                    disabled={isGenerating || !generatedImage}
+                                    className={`flex-1 py-5 rounded-2xl border-2 ${theme.border} ${theme.text} font-bold ${theme.buttonSecondary} ${theme.buttonSecondaryHover} transition-all flex items-center justify-center disabled:opacity-50`}
+                                    title="Share"
+                                >
+                                    <Share2 className="w-6 h-6" />
+                                </button>
+                                <button
+                                    onClick={handleCopy}
+                                    disabled={isGenerating || !generatedImage}
+                                    className={`flex-1 py-5 rounded-2xl border-2 transition-all disabled:opacity-50 flex items-center justify-center ${copied
+                                        ? 'border-emerald-500 bg-emerald-500/10 text-emerald-500 shadow-lg shadow-emerald-500/10'
+                                        : `${theme.border} ${theme.text} ${theme.buttonSecondary} ${theme.buttonSecondaryHover}`
+                                        }`}
+                                    title="Copy to Clipboard"
+                                >
+                                    {copied ? <Check className="w-6 h-6" /> : <Copy className="w-6 h-6" />}
+                                </button>
+                            </div>
                         </div>
                         <button
                             onClick={onRestart}
-                            className={`w-full py-3 rounded-xl ${theme.textMuted} font-medium hover:${theme.text} transition-all`}
+                            className={`w-full py-4 rounded-xl ${theme.textMuted} font-bold hover:${theme.text} transition-all flex items-center justify-center gap-2`}
                         >
-                            Create Another
+                            <Sparkles className="w-4 h-4" />
+                            Create Another One
                         </button>
                     </div>
                 </div>
-            </StandardModal>
+            </div>
         </div>
     );
 }
@@ -835,52 +845,11 @@ function PublicPageContent() {
         return acc;
     }, [] as CampaignElement[]);
 
-    // No fields - show preview directly
-    if (fields.length === 0) {
-        return (
-            <div className={`min-h-screen ${theme.bg} flex flex-col`}>
-                <MinimalHeader />
-                {/* Hidden canvas - rendered off-screen but visible for Fabric.js */}
-                <div
-                    ref={canvasContainerRef}
-                    style={{
-                        position: 'absolute',
-                        left: '-9999px',
-                        top: '0px',
-                        width: '1200px',
-                        height: '1200px',
-                        overflow: 'hidden',
-                        visibility: 'visible',
-                        opacity: 1,
-                    }}
-                >
-                    <FabricCanvas
-                        ref={canvasRef}
-                        baseImageUrl={campaign.baseImageUrl}
-                        initialElements={elements}
-                        onSave={() => { }}
-                        onExport={() => { }}
-                        readOnly={true}
-                    />
-                </div>
-                <main className="flex-1">
-                    <PreviewModal
-                        campaign={campaign}
-                        generatedImage={generatedImage}
-                        isGenerating={isGenerating}
-                        onRestart={handleRestart}
-                    />
-                </main>
-                <MinimalFooter />
-            </div>
-        );
-    }
-
     return (
         <div className={`min-h-screen ${theme.bg} flex flex-col`}>
             <MinimalHeader />
 
-            {/* Hidden canvas - rendered off-screen but visible to browser for proper Fabric.js rendering */}
+            {/* Hidden canvas - rendered off-screen but visible for Fabric.js */}
             <div
                 ref={canvasContainerRef}
                 style={{
@@ -904,8 +873,15 @@ function PublicPageContent() {
                 />
             </div>
 
-            <main className="flex-1">
-                {showForm && (
+            <main className="flex-1 flex flex-col">
+                {generatedImage || showPreview ? (
+                    <PreviewModal
+                        campaign={campaign}
+                        generatedImage={generatedImage}
+                        isGenerating={isGenerating}
+                        onRestart={handleRestart}
+                    />
+                ) : (
                     <StepFormModal
                         fields={fields}
                         formValues={formValues}
@@ -916,15 +892,6 @@ function PublicPageContent() {
                         campaignDescription={campaign.description}
                     />
                 )}
-
-                {showPreview && (
-                    <PreviewModal
-                        campaign={campaign}
-                        generatedImage={generatedImage}
-                        isGenerating={isGenerating}
-                        onRestart={handleRestart}
-                    />
-                )}
             </main>
 
             <MinimalFooter />
@@ -932,13 +899,18 @@ function PublicPageContent() {
     );
 }
 
+function LoadingFallback() {
+    const { isDark } = useTheme();
+    return (
+        <div className={`min-h-screen ${isDark ? 'bg-[#0A0A0B]' : 'bg-[#FAFBFC]'} flex items-center justify-center`}>
+            <div className={`w-16 h-16 border-4 ${isDark ? 'border-white/5' : 'border-gray-200'} border-t-amber-500 rounded-full animate-spin`}></div>
+        </div>
+    );
+}
+
 export default function CampaignPublicPage() {
     return (
-        <React.Suspense fallback={
-            <div className="min-h-screen bg-[#FAFBFC] flex items-center justify-center">
-                <div className="w-16 h-16 border-4 border-gray-200 border-t-[#1A1D26] rounded-full animate-spin"></div>
-            </div>
-        }>
+        <React.Suspense fallback={<LoadingFallback />}>
             <PublicPageContent />
         </React.Suspense>
     );

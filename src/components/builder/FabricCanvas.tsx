@@ -1723,6 +1723,20 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         );
     }
 
+    if (readOnly) {
+        return (
+            <div className="w-full flex items-center justify-center p-0">
+                <div
+                    ref={containerRef}
+                    className={`border ${theme.border} shadow-xl rounded-lg ${isDark ? 'bg-gray-900' : 'bg-white'} inline-block overflow-hidden`}
+                    onContextMenu={(e) => e.preventDefault()}
+                >
+                    <canvas ref={canvasRef} />
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="flex flex-col md:flex-row gap-4 relative w-full max-w-6xl mx-auto p-2">
             {/* Mobile Bottom Toolbar - Compact utility tools */}
@@ -1999,8 +2013,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                         <canvas ref={canvasRef} />
                     </div>
 
-                    {/* Floating Toolbar */}
-                    {selectedObject && isToolbarVisible && (
+                    {/* Floating Toolbar - Hide in readOnly mode */}
+                    {!readOnly && selectedObject && isToolbarVisible && (
                         <div
                             className="absolute z-10 flex gap-2 bg-white p-2 rounded-lg shadow-xl border border-gray-200 transform -translate-x-1/2 transition-all duration-200"
                             style={{
