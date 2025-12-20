@@ -16,8 +16,63 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Campaigo - Dynamic Image Generation Platform",
-  description: "Create customizable image templates, share via unique links, and let users generate personalized visuals.",
+  title: {
+    default: "Campaigo - Power Your Campaigns",
+    template: "%s | Campaigo"
+  },
+  description: "Create dynamic, personalized campaign images with our powerful visual editor. Share via unique links and let your audience generate custom graphics instantly.",
+  keywords: ["campaign management", "dynamic images", "visual editor", "marketing tools", "personalized content", "image generation"],
+  authors: [{ name: "Campaigo Team" }],
+  creator: "Campaigo",
+  publisher: "Campaigo",
+  formatDetection: {
+    email: false,
+    address: false,
+    telephone: false,
+  },
+  metadataBase: new URL("https://campaigoo.vercel.app"),
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title: "Campaigo - Power Your Campaigns",
+    description: "Create dynamic, personalized campaign images with our powerful visual editor. Share via unique links and let your audience generate custom graphics instantly.",
+    url: "https://campaigoo.vercel.app",
+    siteName: "Campaigo",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Campaigo Banner",
+      },
+    ],
+    locale: "en_US",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Campaigo - Power Your Campaigns",
+    description: "Create dynamic, personalized campaign images with our powerful visual editor. Share via unique links and let your audience generate custom graphics instantly.",
+    images: ["/og-image.png"],
+    creator: "@campaigo",
+  },
+  icons: {
+    icon: "/icon.png",
+    shortcut: "/icon.png",
+    apple: "/apple-touch-icon.png",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
 };
 
 export default function RootLayout({
