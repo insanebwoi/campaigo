@@ -28,6 +28,8 @@ interface FabricCanvasProps {
 
 export interface FabricCanvasHandle {
     download: () => void;
+    getDataUrl: () => string | null;
+    getCanvas: () => fabric.Canvas | null;
 }
 
 const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ baseImageUrl, initialElements = [], onSave, onExport, onSettings, readOnly = false }, ref) => {
@@ -1194,7 +1196,22 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     }
 
     React.useImperativeHandle(ref, () => ({
-        download: handleExport
+        download: handleExport,
+        getDataUrl: () => {
+            if (!fabricCanvas) return null;
+            try {
+                const zoom = fabricCanvas.getZoom();
+                const multiplier = zoom > 0.01 ? 2 / zoom : 1;
+                return fabricCanvas.toDataURL({
+                    format: 'png',
+                    quality: 1,
+                    multiplier: multiplier
+                });
+            } catch {
+                return null;
+            }
+        },
+        getCanvas: () => fabricCanvas
     }));
 
     // Selection Handling

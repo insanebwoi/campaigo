@@ -7,14 +7,14 @@ import { db } from '@/lib/firebase';
 import { Campaign, CampaignElement } from '@/types';
 import dynamic from 'next/dynamic';
 import { FabricCanvasHandle } from '@/components/builder/FabricCanvas';
-import { Download, Share2, Copy, ArrowRight, ArrowLeft, Check, Image, Type, Hash, Sparkles, Crop, X, Save } from 'lucide-react';
+import { Download, Share2, Copy, ArrowRight, ArrowLeft, Check, Image, Type, Hash, Sparkles } from 'lucide-react';
 import ReactCrop, { type Crop as CropType, type PixelCrop, centerCrop, makeAspectCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { getCroppedImg } from '@/lib/cropImage';
 import { useTheme } from '@/context/ThemeContext';
 import StandardModal from '@/components/common/StandardModal';
-import Header from '@/components/common/Header';
-import Footer from '@/components/common/Footer';
+import MinimalHeader from '@/components/common/MinimalHeader';
+import MinimalFooter from '@/components/common/MinimalFooter';
 
 const FabricCanvas = dynamic(() => import("@/components/builder/FabricCanvas"), {
     ssr: false,
@@ -688,44 +688,46 @@ function PublicPageContent() {
         handleInputChange(fieldName, url);
     };
 
-    // Capture canvas function - optimized for speed
+    // Capture canvas function - optimized for speed and mobile
     const captureCanvas = useCallback(() => {
-        // First try to use the canvas ref's method if available
+        // Use the canvas ref's getDataUrl method (most reliable)
         if (canvasRef.current) {
             try {
-                // Try to get the canvas instance directly
-                const fabricCanvas = (canvasRef.current as any).canvas;
+                const dataUrl = canvasRef.current.getDataUrl();
+                if (dataUrl && dataUrl.length > 5000) {
+                    return dataUrl;
+                }
+            } catch (err) {
+                console.log('Fabric ref getDataUrl failed:', err);
+            }
+
+            // Try direct canvas access
+            try {
+                const fabricCanvas = canvasRef.current.getCanvas();
                 if (fabricCanvas && fabricCanvas.toDataURL) {
-                    const dataUrl = fabricCanvas.toDataURL({ format: 'png', quality: 1 });
+                    const dataUrl = fabricCanvas.toDataURL({ format: 'png', quality: 1, multiplier: 1 });
                     if (dataUrl && dataUrl.length > 5000) {
                         return dataUrl;
                     }
                 }
             } catch (err) {
-                console.log('Fabric ref method failed, trying DOM:', err);
+                console.log('Fabric getCanvas failed:', err);
             }
         }
 
-        // Fallback to DOM query
+        // Last resort - DOM query
         const canvasContainer = canvasContainerRef.current;
         if (!canvasContainer) {
-            console.error('Canvas container not found');
             return null;
         }
 
-        // Try to find the canvas (Fabric.js creates lower-canvas and upper-canvas)
-        const canvasElement = canvasContainer.querySelector('.upper-canvas') as HTMLCanvasElement ||
-            canvasContainer.querySelector('.lower-canvas') as HTMLCanvasElement ||
-            canvasContainer.querySelector('canvas') as HTMLCanvasElement;
-
+        const canvasElement = canvasContainer.querySelector('canvas') as HTMLCanvasElement;
         if (!canvasElement) {
-            console.error('Canvas element not found in container');
             return null;
         }
 
         try {
             const dataUrl = canvasElement.toDataURL('image/png');
-            // Check if canvas has actual content (not just blank)
             if (dataUrl && dataUrl.length > 5000) {
                 return dataUrl;
             }
@@ -791,14 +793,14 @@ function PublicPageContent() {
     if (loading) {
         return (
             <div className={`min-h-screen ${theme.bg} flex flex-col`}>
-                <Header />
+                <MinimalHeader />
                 <div className="flex-1 flex items-center justify-center">
                     <div className="text-center">
                         <div className="w-16 h-16 border-4 border-gray-200 border-t-amber-500 rounded-full animate-spin mx-auto mb-6"></div>
                         <p className={`${theme.textMuted} font-medium`}>Loading campaign...</p>
                     </div>
                 </div>
-                <Footer />
+                <MinimalFooter />
             </div>
         );
     }
@@ -807,7 +809,7 @@ function PublicPageContent() {
     if (error) {
         return (
             <div className={`min-h-screen ${theme.bg} flex flex-col`}>
-                <Header />
+                <MinimalHeader />
                 <div className="flex-1 flex items-center justify-center p-4 relative">
                     <div className={`absolute top-20 left-20 w-72 h-72 ${isDark ? 'bg-red-500/10' : 'bg-red-100'} rounded-full blur-3xl opacity-60`}></div>
                     <div className={`relative ${theme.cardSolid} rounded-3xl shadow-xl p-10 text-center max-w-md border ${theme.border}`}>
@@ -820,7 +822,7 @@ function PublicPageContent() {
                         <p className={theme.textMuted}>{error}</p>
                     </div>
                 </div>
-                <Footer />
+                <MinimalFooter />
             </div>
         );
     }
@@ -838,7 +840,7 @@ function PublicPageContent() {
     if (fields.length === 0) {
         return (
             <div className={`min-h-screen ${theme.bg} flex flex-col`}>
-                <Header />
+                <MinimalHeader />
                 {/* Off-screen canvas - always rendered */}
                 <div
                     ref={canvasContainerRef}
@@ -871,14 +873,14 @@ function PublicPageContent() {
                         onRestart={handleRestart}
                     />
                 </main>
-                <Footer />
+                <MinimalFooter />
             </div>
         );
     }
 
     return (
         <div className={`min-h-screen ${theme.bg} flex flex-col`}>
-            <Header />
+            <MinimalHeader />
 
             {/* Off-screen canvas - always rendered to allow generation */}
             <div
@@ -928,7 +930,7 @@ function PublicPageContent() {
                 )}
             </main>
 
-            <Footer />
+            <MinimalFooter />
         </div>
     );
 }

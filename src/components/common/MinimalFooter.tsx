@@ -1,0 +1,47 @@
+"use client";
+
+import Link from "next/link";
+import Image from "next/image";
+import { useTheme } from "@/context/ThemeContext";
+
+export default function MinimalFooter() {
+    const { isDark, theme } = useTheme();
+
+    return (
+        <footer className={`py-6 px-4 sm:px-6 border-t ${theme.border} ${theme.bg}`}>
+            <div className="max-w-7xl mx-auto">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                    {/* Logo + Copyright */}
+                    <div className="flex items-center gap-3">
+                        <Link href="/">
+                            <Image
+                                src={isDark ? "/logo-dark.png" : "/logo-light.png"}
+                                alt="Campaigo"
+                                width={100}
+                                height={30}
+                                className="h-5 w-auto"
+                            />
+                        </Link>
+                        <span className={`${theme.textMuted} text-sm hidden sm:inline`}>|</span>
+                        <p className={`${theme.textMuted} text-xs sm:text-sm`}>
+                            © 2025 Campaigo. All rights reserved.
+                        </p>
+                    </div>
+
+                    {/* Links */}
+                    <div className={`flex items-center gap-4 sm:gap-6 text-xs sm:text-sm ${theme.textMuted}`}>
+                        <Link href="/privacy" className={`hover:${theme.text} transition-colors`}>
+                            Privacy
+                        </Link>
+                        <Link href="/terms" className={`hover:${theme.text} transition-colors`}>
+                            Terms
+                        </Link>
+                        <Link href="/contact" className={`hover:${theme.text} transition-colors`}>
+                            Contact
+                        </Link>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    );
+}

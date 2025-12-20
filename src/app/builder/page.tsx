@@ -44,6 +44,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { db } from "@/lib/firebase";
 import { collection, addDoc, getDocs, doc, getDoc, updateDoc } from "firebase/firestore";
 import { Campaign, CampaignElement, Template } from "@/types";
+import { FabricCanvasHandle } from "@/components/builder/FabricCanvas";
 import toast from "react-hot-toast";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -70,7 +71,7 @@ function BuilderContent() {
     const [isShareModalOpen, setIsShareModalOpen] = useState(false);
     const [existingMetadata, setExistingMetadata] = useState<{ name?: string; description?: string; tags?: string[]; visibility?: 'public' | 'private' | 'link' }>({});
     const [savedCampaignId, setSavedCampaignId] = useState<string | null>(null);
-    const fabricCanvasRef = useRef<{ download: () => void } | null>(null);
+    const fabricCanvasRef = useRef<FabricCanvasHandle | null>(null);
 
     useEffect(() => {
         const fetchTemplates = async () => {
@@ -274,14 +275,9 @@ function BuilderContent() {
                                         />
                                     </Link>
                                     <div className={`h-6 w-px ${theme.border} mx-2`}></div>
-                                    <div>
-                                        <h1 className={`text-base font-semibold ${theme.text}`}>
-                                            {campaignId ? 'Edit Campaign' : 'Create Campaign'}
-                                        </h1>
-                                        <p className={`text-xs ${theme.textMuted}`}>
-                                            {baseImage ? 'Design your campaign' : 'Choose a template'}
-                                        </p>
-                                    </div>
+                                    <h1 className={`text-base font-semibold ${theme.text}`}>
+                                        {campaignId ? 'Edit Campaign' : 'Create Campaign'}
+                                    </h1>
                                 </div>
 
                                 <div className="flex items-center gap-3">
