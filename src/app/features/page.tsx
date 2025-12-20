@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useTheme } from "@/context/ThemeContext";
 import Header from "@/components/common/Header";
+import Footer from "@/components/common/Footer";
 import { Sparkles, Zap, Image, Share2, Palette, Layers, Users, Clock, Shield, ArrowRight } from "lucide-react";
 
 export default function FeaturesPage() {
@@ -168,20 +169,7 @@ export default function FeaturesPage() {
                 </div>
             </section>
 
-            {/* Footer */}
-            <footer className={`py-12 px-6 border-t ${theme.border}`}>
-                <div className="max-w-7xl mx-auto">
-                    <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-                        <div className="flex items-center gap-3">
-                            <div className={`w-8 h-8 ${isDark ? 'bg-white' : 'bg-gray-900'} rounded-lg flex items-center justify-center`}>
-                                <Layers className={`w-4 h-4 ${isDark ? 'text-gray-900' : 'text-white'}`} />
-                            </div>
-                            <span className={`text-base font-semibold ${theme.text}`}>Campaigo</span>
-                        </div>
-                        <p className={`${theme.textMuted} text-sm`}>© 2025 Campaigo. All rights reserved.</p>
-                    </div>
-                </div>
-            </footer>
+            <Footer />
         </div>
     );
 }

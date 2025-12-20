@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
-import { Layers, Moon, Sun, Menu, X, Shield } from "lucide-react";
+import { Moon, Sun, Menu, X, Shield } from "lucide-react";
 
 export default function Header() {
     const [isScrolled, setIsScrolled] = useState(false);
@@ -29,11 +30,15 @@ export default function Header() {
             <div className="max-w-7xl mx-auto px-6 py-4">
                 <div className="flex items-center justify-between">
                     {/* Logo */}
-                    <Link href="/" className="flex items-center gap-3 group">
-                        <div className={`w-10 h-10 ${isDark ? 'bg-white' : 'bg-gray-900'} rounded-xl flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform`}>
-                            <Layers className={`w-5 h-5 ${isDark ? 'text-gray-900' : 'text-white'}`} />
-                        </div>
-                        <span className={`text-xl font-semibold ${theme.text}`}>Campaigo</span>
+                    <Link href="/" className="flex items-center group">
+                        <Image
+                            src={isDark ? "/logo-dark.png" : "/logo-light.png"}
+                            alt="Campaigo"
+                            width={140}
+                            height={40}
+                            className="h-8 w-auto group-hover:opacity-80 transition-opacity"
+                            priority
+                        />
                     </Link>
 
                     {/* Desktop Nav Links */}

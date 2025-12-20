@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import NextImage from "next/image";
 import { useState, useEffect } from "react";
 import {
-  Layers,
   Link2,
   Crop,
   Zap,
@@ -18,15 +18,19 @@ import {
   ArrowRight,
   Code2,
   Star,
-  Users,
-  Image,
-  CheckCircle2,
   Sparkles,
-  LayoutGrid,
   Palette,
-  Globe,
   Moon,
-  Sun
+  Sun,
+  Timer,
+  MousePointerClick,
+  Shapes,
+  Puzzle,
+  LayoutGrid,
+  Globe,
+  Layers,
+  CheckCircle2,
+  Image
 } from "lucide-react";
 
 export default function Home() {
@@ -48,10 +52,10 @@ export default function Home() {
   }, []);
 
   const stats = [
-    { value: "50K+", label: "Active Users", icon: Users },
-    { value: "1M+", label: "Images Created", icon: Image },
-    { value: "99.9%", label: "Uptime", icon: CheckCircle2 },
-    { value: "4.9", label: "Rating", icon: Star },
+    { value: "⚡", label: "Lightning Fast", subtext: "Generate in seconds", icon: Timer },
+    { value: "🎨", label: "Easy Builder", subtext: "Drag & drop editor", icon: MousePointerClick },
+    { value: "∞", label: "Unlimited Shapes", subtext: "Creative freedom", icon: Shapes },
+    { value: "🔌", label: "API Ready", subtext: "Developer friendly", icon: Puzzle },
   ];
 
   const features = [
@@ -159,11 +163,15 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
             {/* Logo */}
-            <Link href="/" className="flex items-center gap-3 group">
-              <div className={`w-10 h-10 ${theme.logoBox} rounded-xl flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform`}>
-                <Layers className={`w-5 h-5 ${theme.logoIcon}`} />
-              </div>
-              <span className={`text-xl font-semibold ${theme.text}`}>Campaigo</span>
+            <Link href="/" className="flex items-center group">
+              <NextImage
+                src={isDark ? "/logo-dark.png" : "/logo-light.png"}
+                alt="Campaigo"
+                width={140}
+                height={40}
+                className="h-8 w-auto group-hover:opacity-80 transition-opacity"
+                priority
+              />
             </Link>
 
             {/* Nav Links */}
@@ -222,7 +230,7 @@ export default function Home() {
 
             {/* Subtitle */}
             <p className={`text-lg md:text-xl ${theme.textSecondary} mb-12 max-w-2xl mx-auto leading-relaxed`}>
-              Create customizable image templates, share via unique links, and let users generate personalized visuals. Trusted by 50,000+ businesses.
+              Create customizable image templates, share via unique links, and let users generate personalized visuals. Start building your campaigns today.
             </p>
 
             {/* CTA Buttons */}
@@ -480,20 +488,51 @@ export default function Home() {
       {/* Footer */}
       <footer className={`py-12 px-6 border-t ${theme.border}`}>
         <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="flex items-center gap-3">
-              <div className={`w-8 h-8 ${theme.logoBox} rounded-lg flex items-center justify-center`}>
-                <Layers className={`w-4 h-4 ${theme.logoIcon}`} />
-              </div>
-              <span className={`text-base font-semibold ${theme.text}`}>Campaigo</span>
+          <div className="grid md:grid-cols-4 gap-8 mb-8">
+            {/* Logo & Description */}
+            <div className="md:col-span-2">
+              <Link href="/" className="flex items-center gap-2 mb-4">
+                <NextImage
+                  src={isDark ? "/logo-dark.png" : "/logo-light.png"}
+                  alt="Campaigo"
+                  width={140}
+                  height={40}
+                  className="h-8 w-auto"
+                />
+              </Link>
+              <p className={`${theme.textSecondary} text-sm max-w-sm`}>
+                Create dynamic, personalized campaign images with our powerful visual editor.
+              </p>
             </div>
-            <div className={`flex items-center gap-8 text-sm ${theme.textMuted}`}>
-              <Link href="/features" className={`hover:${theme.text} transition-colors`}>Features</Link>
-              <Link href="/api-docs" className={`hover:${theme.text} transition-colors`}>Developers</Link>
-              <Link href="/subscription" className={`hover:${theme.text} transition-colors`}>Pricing</Link>
-              <Link href="/dashboard" className={`hover:${theme.text} transition-colors`}>Dashboard</Link>
+
+            {/* Product */}
+            <div>
+              <h4 className={`font-semibold ${theme.text} mb-4`}>Product</h4>
+              <ul className={`space-y-2 text-sm ${theme.textSecondary}`}>
+                <li><Link href="/features" className={`hover:${theme.text} transition-colors`}>Features</Link></li>
+                <li><Link href="/subscription" className={`hover:${theme.text} transition-colors`}>Pricing</Link></li>
+                <li><Link href="/builder" className={`hover:${theme.text} transition-colors`}>Builder</Link></li>
+              </ul>
             </div>
+
+            {/* Developers */}
+            <div>
+              <h4 className={`font-semibold ${theme.text} mb-4`}>Developers</h4>
+              <ul className={`space-y-2 text-sm ${theme.textSecondary}`}>
+                <li><Link href="/api-docs" className={`hover:${theme.text} transition-colors`}>API Docs</Link></li>
+                <li><Link href="/dashboard/api" className={`hover:${theme.text} transition-colors`}>Manage API</Link></li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Bottom */}
+          <div className={`pt-8 border-t ${theme.border} flex flex-col md:flex-row items-center justify-between gap-4`}>
             <p className={`${theme.textMuted} text-sm`}>© 2025 Campaigo. All rights reserved.</p>
+            <div className={`flex items-center gap-6 text-sm ${theme.textMuted}`}>
+              <span className={`hover:${theme.text} cursor-pointer transition-colors`}>Privacy</span>
+              <span className={`hover:${theme.text} cursor-pointer transition-colors`}>Terms</span>
+              <span className={`hover:${theme.text} cursor-pointer transition-colors`}>Contact</span>
+            </div>
           </div>
         </div>
       </footer>
