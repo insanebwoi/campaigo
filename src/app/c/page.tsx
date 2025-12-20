@@ -13,6 +13,8 @@ import 'react-image-crop/dist/ReactCrop.css';
 import { getCroppedImg } from '@/lib/cropImage';
 import { useTheme } from '@/context/ThemeContext';
 import StandardModal from '@/components/common/StandardModal';
+import Header from '@/components/common/Header';
+import Footer from '@/components/common/Footer';
 
 const FabricCanvas = dynamic(() => import("@/components/builder/FabricCanvas"), {
     ssr: false,
@@ -684,7 +686,11 @@ function PublicPageContent() {
             return null;
         }
 
-        const canvasElement = canvasContainer.querySelector('canvas');
+        // Try to find the lower-canvas (Fabric.js creates this)
+        const canvasElement = canvasContainer.querySelector('.lower-canvas') as HTMLCanvasElement ||
+            canvasContainer.querySelector('canvas.lower-canvas') as HTMLCanvasElement ||
+            canvasContainer.querySelector('canvas') as HTMLCanvasElement;
+
         if (!canvasElement) {
             console.error('Canvas element not found in container');
             return null;
@@ -707,9 +713,14 @@ function PublicPageContent() {
         setShowPreview(true);
         setIsGenerating(true);
 
+        // Detect mobile device for longer delays
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 768;
+        const baseDelay = isMobile ? 500 : 300;
+        const initialDelay = isMobile ? 1500 : 800;
+
         // Wait for elements to update and canvas to render
         let attempts = 0;
-        const maxAttempts = 20;
+        const maxAttempts = isMobile ? 30 : 20; // More attempts on mobile
 
         const tryCapture = () => {
             attempts++;
@@ -719,7 +730,7 @@ function PublicPageContent() {
                 setGeneratedImage(image);
                 setIsGenerating(false);
             } else if (attempts < maxAttempts) {
-                setTimeout(tryCapture, 300);
+                setTimeout(tryCapture, baseDelay);
             } else {
                 console.error('Failed to capture canvas after max attempts');
                 setIsGenerating(false);
@@ -727,7 +738,7 @@ function PublicPageContent() {
         };
 
         // Initial delay to allow canvas to render with updated elements
-        setTimeout(tryCapture, 800);
+        setTimeout(tryCapture, initialDelay);
     }, [captureCanvas]);
 
     const handleRestart = () => {
@@ -751,11 +762,15 @@ function PublicPageContent() {
     // Loading state
     if (loading) {
         return (
-            <div className={`min-h-screen ${theme.bgTertiary} flex items-center justify-center`}>
-                <div className="text-center">
-                    <div className="w-16 h-16 border-4 border-gray-200 border-t-amber-500 rounded-full animate-spin mx-auto mb-6"></div>
-                    <p className={`${theme.textMuted} font-medium`}>Loading campaign...</p>
+            <div className={`min-h-screen ${theme.bg} flex flex-col`}>
+                <Header />
+                <div className="flex-1 flex items-center justify-center">
+                    <div className="text-center">
+                        <div className="w-16 h-16 border-4 border-gray-200 border-t-amber-500 rounded-full animate-spin mx-auto mb-6"></div>
+                        <p className={`${theme.textMuted} font-medium`}>Loading campaign...</p>
+                    </div>
                 </div>
+                <Footer />
             </div>
         );
     }
@@ -763,17 +778,21 @@ function PublicPageContent() {
     // Error state
     if (error) {
         return (
-            <div className={`min-h-screen ${theme.bgTertiary} flex items-center justify-center p-4`}>
-                <div className={`absolute top-20 left-20 w-72 h-72 ${isDark ? 'bg-red-500/10' : 'bg-red-100'} rounded-full blur-3xl opacity-60`}></div>
-                <div className={`relative ${theme.cardSolid} rounded-3xl shadow-xl p-10 text-center max-w-md border ${theme.border}`}>
-                    <div className="w-16 h-16 rounded-2xl bg-red-100 dark:bg-red-500/20 flex items-center justify-center mx-auto mb-6">
-                        <svg className="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
+            <div className={`min-h-screen ${theme.bg} flex flex-col`}>
+                <Header />
+                <div className="flex-1 flex items-center justify-center p-4 relative">
+                    <div className={`absolute top-20 left-20 w-72 h-72 ${isDark ? 'bg-red-500/10' : 'bg-red-100'} rounded-full blur-3xl opacity-60`}></div>
+                    <div className={`relative ${theme.cardSolid} rounded-3xl shadow-xl p-10 text-center max-w-md border ${theme.border}`}>
+                        <div className="w-16 h-16 rounded-2xl bg-red-100 dark:bg-red-500/20 flex items-center justify-center mx-auto mb-6">
+                            <svg className="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                        </div>
+                        <h2 className={`text-2xl font-bold ${theme.text} mb-3`}>Oops!</h2>
+                        <p className={theme.textMuted}>{error}</p>
                     </div>
-                    <h2 className={`text-2xl font-bold ${theme.text} mb-3`}>Oops!</h2>
-                    <p className={theme.textMuted}>{error}</p>
                 </div>
+                <Footer />
             </div>
         );
     }
@@ -790,12 +809,22 @@ function PublicPageContent() {
     // No fields - show preview directly
     if (fields.length === 0) {
         return (
-            <div className="min-h-screen bg-[#FAFBFC]">
+            <div className={`min-h-screen ${theme.bg} flex flex-col`}>
+                <Header />
                 {/* Off-screen canvas - always rendered */}
                 <div
                     ref={canvasContainerRef}
                     className="fixed"
-                    style={{ left: '-9999px', top: '0px', pointerEvents: 'none', opacity: 1 }}
+                    style={{
+                        position: 'fixed',
+                        left: 0,
+                        top: 0,
+                        width: '100vw',
+                        height: '100vh',
+                        opacity: 0.01,
+                        pointerEvents: 'none',
+                        zIndex: -1
+                    }}
                 >
                     <FabricCanvas
                         ref={canvasRef}
@@ -806,23 +835,37 @@ function PublicPageContent() {
                         readOnly={true}
                     />
                 </div>
-                <PreviewModal
-                    campaign={campaign}
-                    generatedImage={generatedImage}
-                    isGenerating={isGenerating}
-                    onRestart={handleRestart}
-                />
+                <main className="flex-1">
+                    <PreviewModal
+                        campaign={campaign}
+                        generatedImage={generatedImage}
+                        isGenerating={isGenerating}
+                        onRestart={handleRestart}
+                    />
+                </main>
+                <Footer />
             </div>
         );
     }
 
     return (
-        <div className={`min-h-screen ${theme.bgTertiary}`}>
+        <div className={`min-h-screen ${theme.bg} flex flex-col`}>
+            <Header />
+
             {/* Off-screen canvas - always rendered to allow generation */}
             <div
                 ref={canvasContainerRef}
                 className="fixed"
-                style={{ left: '-9999px', top: '0px', pointerEvents: 'none', opacity: 1 }}
+                style={{
+                    position: 'fixed',
+                    left: 0,
+                    top: 0,
+                    width: '100vw',
+                    height: '100vh',
+                    opacity: 0.01,
+                    pointerEvents: 'none',
+                    zIndex: -1
+                }}
             >
                 <FabricCanvas
                     ref={canvasRef}
@@ -834,26 +877,30 @@ function PublicPageContent() {
                 />
             </div>
 
-            {showForm && (
-                <StepFormModal
-                    fields={fields}
-                    formValues={formValues}
-                    onInputChange={handleInputChange}
-                    onImageUpload={handleImageUpload}
-                    onComplete={handleFormComplete}
-                    campaignName={campaign.name || 'Campaign'}
-                    campaignDescription={campaign.description}
-                />
-            )}
+            <main className="flex-1">
+                {showForm && (
+                    <StepFormModal
+                        fields={fields}
+                        formValues={formValues}
+                        onInputChange={handleInputChange}
+                        onImageUpload={handleImageUpload}
+                        onComplete={handleFormComplete}
+                        campaignName={campaign.name || 'Campaign'}
+                        campaignDescription={campaign.description}
+                    />
+                )}
 
-            {showPreview && (
-                <PreviewModal
-                    campaign={campaign}
-                    generatedImage={generatedImage}
-                    isGenerating={isGenerating}
-                    onRestart={handleRestart}
-                />
-            )}
+                {showPreview && (
+                    <PreviewModal
+                        campaign={campaign}
+                        generatedImage={generatedImage}
+                        isGenerating={isGenerating}
+                        onRestart={handleRestart}
+                    />
+                )}
+            </main>
+
+            <Footer />
         </div>
     );
 }

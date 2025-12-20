@@ -188,16 +188,16 @@ export default function SignupPage() {
                     {/* Stats */}
                     <div className="flex gap-12">
                         <div>
-                            <p className="text-4xl font-bold text-[#1A1D26]">500k+</p>
-                            <p className="text-[#1A1D26]/70 font-medium">Active Users</p>
+                            <p className="text-4xl font-bold text-[#1A1D26]">Fast</p>
+                            <p className="text-[#1A1D26]/70 font-medium">Image Generation</p>
                         </div>
                         <div>
-                            <p className="text-4xl font-bold text-[#1A1D26]">2M+</p>
-                            <p className="text-[#1A1D26]/70 font-medium">Campaigns Created</p>
+                            <p className="text-4xl font-bold text-[#1A1D26]">Easy</p>
+                            <p className="text-[#1A1D26]/70 font-medium">Drag & Drop</p>
                         </div>
                         <div>
-                            <p className="text-4xl font-bold text-[#1A1D26]">99%</p>
-                            <p className="text-[#1A1D26]/70 font-medium">Satisfaction</p>
+                            <p className="text-4xl font-bold text-[#1A1D26]">Free</p>
+                            <p className="text-[#1A1D26]/70 font-medium">To Get Started</p>
                         </div>
                     </div>
                 </div>

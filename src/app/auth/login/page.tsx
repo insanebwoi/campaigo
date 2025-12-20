@@ -60,17 +60,17 @@ export default function LoginPage() {
                     </div>
 
                     {/* Testimonial Card */}
-                    <div className="glass rounded-2xl p-6 max-w-md bg-white/5">
+                    <div className="bg-white/10 backdrop-blur-md rounded-2xl p-6 max-w-md border border-white/10">
                         <div className="flex items-center gap-3 mb-4">
-                            <div className="w-12 h-12 bg-gradient-to-br from-amber-400 to-orange-500 rounded-full flex items-center justify-center text-white font-bold text-lg">
+                            <div className="w-12 h-12 bg-gradient-to-br from-amber-400 to-orange-500 rounded-full flex items-center justify-center text-white font-bold text-lg shadow-lg">
                                 A
                             </div>
                             <div>
                                 <p className="text-white font-semibold">Alex Thompson</p>
-                                <p className="text-gray-400 text-sm">Marketing Director</p>
+                                <p className="text-white/60 text-sm">Marketing Director</p>
                             </div>
                         </div>
-                        <p className="text-gray-300 leading-relaxed">
+                        <p className="text-white/90 leading-relaxed">
                             "Campaigo has transformed how we create marketing materials. What used to take hours now takes minutes!"
                         </p>
                         <div className="flex items-center gap-1 mt-4">
