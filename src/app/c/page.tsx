@@ -460,21 +460,36 @@ function PreviewModal({
 
     const handleDownload = async () => {
         if (generatedImage) {
-            const link = document.createElement('a');
-            link.download = `${campaign.name || 'campaign'}-image.png`;
-            link.href = generatedImage;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-
-            // Increment download count
             try {
-                const docRef = doc(db, "campaigns", campaign.id);
-                await updateDoc(docRef, {
+                // Convert data URL to blob for proper download (especially on mobile)
+                const response = await fetch(generatedImage);
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+
+                const link = document.createElement('a');
+                link.download = `${campaign.name || 'campaign'}-image.png`;
+                link.href = url;
+                link.style.display = 'none';
+                document.body.appendChild(link);
+                link.click();
+
+                // Cleanup
+                setTimeout(() => {
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+                }, 100);
+
+                // Increment download count (non-blocking)
+                updateDoc(doc(db, "campaigns", campaign.id), {
                     downloads: increment(1)
-                });
+                }).catch(err => console.log("Could not increment downloads:", err));
             } catch (err) {
-                console.log("Could not increment downloads:", err);
+                console.error('Download failed:', err);
+                // Fallback to direct link
+                const link = document.createElement('a');
+                link.download = `${campaign.name || 'campaign'}-image.png`;
+                link.href = generatedImage;
+                link.click();
             }
         }
     };
@@ -621,14 +636,9 @@ function PublicPageContent() {
                     } else {
                         setCampaign({ ...data, id: docSnap.id });
 
-                        // Increment view count
-                        try {
-                            await updateDoc(docRef, {
-                                views: increment(1)
-                            });
-                        } catch (viewErr) {
-                            console.log("Could not increment views:", viewErr);
-                        }
+                        // Increment view count (non-blocking - don't wait)
+                        updateDoc(docRef, { views: increment(1) })
+                            .catch(err => console.log("Could not increment views:", err));
                     }
                 } else {
                     setError("Campaign not found.");
@@ -678,17 +688,34 @@ function PublicPageContent() {
         handleInputChange(fieldName, url);
     };
 
-    // Capture canvas function
+    // Capture canvas function - optimized for speed
     const captureCanvas = useCallback(() => {
+        // First try to use the canvas ref's method if available
+        if (canvasRef.current) {
+            try {
+                // Try to get the canvas instance directly
+                const fabricCanvas = (canvasRef.current as any).canvas;
+                if (fabricCanvas && fabricCanvas.toDataURL) {
+                    const dataUrl = fabricCanvas.toDataURL({ format: 'png', quality: 1 });
+                    if (dataUrl && dataUrl.length > 5000) {
+                        return dataUrl;
+                    }
+                }
+            } catch (err) {
+                console.log('Fabric ref method failed, trying DOM:', err);
+            }
+        }
+
+        // Fallback to DOM query
         const canvasContainer = canvasContainerRef.current;
         if (!canvasContainer) {
             console.error('Canvas container not found');
             return null;
         }
 
-        // Try to find the lower-canvas (Fabric.js creates this)
-        const canvasElement = canvasContainer.querySelector('.lower-canvas') as HTMLCanvasElement ||
-            canvasContainer.querySelector('canvas.lower-canvas') as HTMLCanvasElement ||
+        // Try to find the canvas (Fabric.js creates lower-canvas and upper-canvas)
+        const canvasElement = canvasContainer.querySelector('.upper-canvas') as HTMLCanvasElement ||
+            canvasContainer.querySelector('.lower-canvas') as HTMLCanvasElement ||
             canvasContainer.querySelector('canvas') as HTMLCanvasElement;
 
         if (!canvasElement) {
@@ -713,14 +740,14 @@ function PublicPageContent() {
         setShowPreview(true);
         setIsGenerating(true);
 
-        // Detect mobile device for longer delays
+        // Optimized delays - faster on all devices
         const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 768;
-        const baseDelay = isMobile ? 500 : 300;
-        const initialDelay = isMobile ? 1500 : 800;
+        const baseDelay = isMobile ? 400 : 200;
+        const initialDelay = isMobile ? 800 : 400;
 
         // Wait for elements to update and canvas to render
         let attempts = 0;
-        const maxAttempts = isMobile ? 30 : 20; // More attempts on mobile
+        const maxAttempts = isMobile ? 25 : 15;
 
         const tryCapture = () => {
             attempts++;
@@ -738,6 +765,7 @@ function PublicPageContent() {
         };
 
         // Initial delay to allow canvas to render with updated elements
+
         setTimeout(tryCapture, initialDelay);
     }, [captureCanvas]);
 
