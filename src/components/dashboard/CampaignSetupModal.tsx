@@ -97,7 +97,6 @@ export default function CampaignSetupModal({
             isOpen={isOpen}
             onClose={onClose}
             title="Setup Your Campaign"
-            maxWidth="max-w-2xl"
         >
             <div className="space-y-6">
                 {/* Live Preview Section - Similar to AddElementModal */}

@@ -20,6 +20,7 @@ import {
 import BulkCreateModal from "@/components/dashboard/BulkCreateModal";
 import PlanSelectionModal from "@/components/dashboard/PlanSelectionModal";
 import CampaignSetupModal from "@/components/dashboard/CampaignSetupModal";
+import RechargeModal from "@/components/dashboard/RechargeModal";
 import { useRouter } from "next/navigation";
 
 export default function Dashboard() {
@@ -38,6 +39,8 @@ export default function Dashboard() {
     const [unusedProCredits, setUnusedProCredits] = useState<number>(0);
     const [isSetupModalOpen, setIsSetupModalOpen] = useState(false);
     const [selectedSetupPlan, setSelectedSetupPlan] = useState<'free' | 'basic' | 'pro'>('free');
+    const [isRechargeModalOpen, setIsRechargeModalOpen] = useState(false);
+    const [selectedCampaignForRecharge, setSelectedCampaignForRecharge] = useState<Campaign | null>(null);
     const router = useRouter();
 
     // Check if user is enterprise
@@ -812,6 +815,24 @@ export default function Dashboard() {
                                                     Bulk Create
                                                 </button>
                                             )}
+
+                                            {/* Recharge Downloads - Show when at or near limit */}
+                                            {camp.downloadLimit && (camp.downloads || 0) >= (camp.downloadLimit * 0.8) && (
+                                                <button
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setSelectedCampaignForRecharge(camp);
+                                                        setIsRechargeModalOpen(true);
+                                                    }}
+                                                    className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg ${(camp.downloads || 0) >= camp.downloadLimit
+                                                        ? 'bg-gradient-to-r from-red-500 to-orange-500 text-white'
+                                                        : isDark ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                                        } transition-all text-xs font-semibold`}
+                                                >
+                                                    <Zap className="w-3.5 h-3.5" />
+                                                    🔄 Recharge Downloads
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -892,6 +913,22 @@ export default function Dashboard() {
                                         >
                                             <Copy className="w-4 h-4" />
                                         </button>
+                                        {/* Recharge button for list view */}
+                                        {camp.downloadLimit && (camp.downloads || 0) >= (camp.downloadLimit * 0.8) && (
+                                            <button
+                                                onClick={() => {
+                                                    setSelectedCampaignForRecharge(camp);
+                                                    setIsRechargeModalOpen(true);
+                                                }}
+                                                className={`p-2.5 rounded-xl transition-all hover:scale-105 ${(camp.downloads || 0) >= camp.downloadLimit
+                                                        ? 'bg-gradient-to-r from-red-500 to-orange-500 text-white'
+                                                        : isDark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-emerald-50 text-emerald-700'
+                                                    }`}
+                                                title="Recharge Downloads"
+                                            >
+                                                <Zap className="w-4 h-4" />
+                                            </button>
+                                        )}
                                         <button
                                             onClick={() => {
                                                 if (deleteConfirm === camp.id) {
@@ -1001,6 +1038,20 @@ export default function Dashboard() {
                     onSubmit={handleCampaignSetup}
                     plan={selectedSetupPlan}
                 />
+                {/* Recharge Modal - for download limit recharge */}
+                {selectedCampaignForRecharge && (
+                    <RechargeModal
+                        isOpen={isRechargeModalOpen}
+                        onClose={() => {
+                            setIsRechargeModalOpen(false);
+                            setSelectedCampaignForRecharge(null);
+                        }}
+                        campaignId={selectedCampaignForRecharge.id}
+                        campaignName={selectedCampaignForRecharge.name || 'Campaign'}
+                        currentDownloads={selectedCampaignForRecharge.downloads || 0}
+                        downloadLimit={selectedCampaignForRecharge.downloadLimit || 0}
+                    />
+                )}
             </div>
         </ProtectedRoute>
     );

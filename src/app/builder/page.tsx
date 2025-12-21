@@ -192,6 +192,16 @@ function BuilderContent() {
         setIsMetadataModalOpen(true);
     };
 
+    const handleShareRequest = () => {
+        if (!savedCampaignId) {
+            // If campaign is not saved yet, trigger a standard save to get metadata first
+            fabricCanvasRef.current?.save(false);
+        } else {
+            // Already saved, FabricCanvas handleShareExport already did a silent save
+            setIsShareModalOpen(true);
+        }
+    };
+
     const handleFinalSave = async (metadata: { name: string; description: string; tags: string[]; visibility: 'public' | 'private' | 'link'; customSlug?: string }, isSilent = false) => {
         if (!user || !baseImage || !pendingSaveData) return;
 
@@ -493,6 +503,8 @@ function BuilderContent() {
                                     onSave={handleSaveRequest}
                                     onExport={handleExport}
                                     onSettings={handleSettingsRequest}
+                                    onShare={handleShareRequest}
+                                    onBaseImageChange={(url) => setBaseImage(url)}
                                 />
                             </div>
                         )}

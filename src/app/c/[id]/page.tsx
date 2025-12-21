@@ -456,7 +456,7 @@ function PreviewModal({
 
     // Check if campaign is blocked
     const isExpired = !!(campaign.plan === 'free' && campaign.expiresAt && Date.now() > campaign.expiresAt);
-    const isDownloadLimitReached = !!(campaign.plan === 'free' && campaign.downloadLimit && (campaign.downloads || 0) >= campaign.downloadLimit);
+    const isDownloadLimitReached = !!((campaign.downloadLimit && (campaign.downloads || 0) >= campaign.downloadLimit));
     const isBlocked = isExpired || isDownloadLimitReached;
 
     const handleDownload = async () => {
@@ -549,7 +549,13 @@ function PreviewModal({
 
                     {/* Preview */}
                     <div className={`p-3 rounded-2xl border ${theme.border} ${isDark ? 'bg-black/40' : 'bg-gray-50'} shadow-inner`}>
-                        <div className="aspect-[4/5] relative overflow-hidden rounded-xl bg-white/5">
+                        <div
+                            className="relative overflow-hidden rounded-xl bg-white/5"
+                            style={{
+                                aspectRatio: `${campaign.canvasWidth || 1000} / ${campaign.canvasHeight || 1600}`,
+                                maxHeight: '50vh'
+                            }}
+                        >
                             {isGenerating ? (
                                 <div className="absolute inset-0 flex flex-col items-center justify-center">
                                     <div className="w-16 h-16 border-4 border-gray-200 border-t-amber-500 rounded-full animate-spin mb-6"></div>
@@ -583,12 +589,12 @@ function PreviewModal({
                                 <p className="text-red-500 font-semibold text-sm">
                                     {isExpired
                                         ? '⏰ This campaign has expired'
-                                        : '📊 Download limit reached (200/200)'}
+                                        : `📊 Download limit reached (${campaign.downloads || 0}/${campaign.downloadLimit})`}
                                 </p>
                                 <p className={`text-xs ${theme.textMuted} mt-1`}>
                                     {isExpired
-                                        ? 'Free campaigns expire after 30 days. Contact the creator to upgrade.'
-                                        : 'This free campaign has reached its download limit. Contact the creator to upgrade.'}
+                                        ? 'Free campaigns expire after 30 days.'
+                                        : 'This campaign has reached its download limit. Please contact the campaign owner.'}
                                 </p>
                             </div>
                         )}
@@ -905,16 +911,30 @@ function PublicPageContent() {
         <div className={`min-h-screen ${theme.bg} flex flex-col`}>
             <MinimalHeader />
 
-            {/* Hidden canvas - rendered off-screen but visible for Fabric.js */}
-            <div className="hidden">
-                <div ref={canvasContainerRef} style={{ width: Number(campaign.canvasWidth) || 1200, height: Number(campaign.canvasHeight) || 800 }}>
+            {/* Canvas - positioned off-screen but fully rendered for Fabric.js */}
+            <div
+                style={{
+                    position: 'absolute',
+                    left: '-9999px',
+                    top: '-9999px',
+                    visibility: 'hidden',
+                    pointerEvents: 'none'
+                }}
+            >
+                <div
+                    ref={canvasContainerRef}
+                    style={{
+                        width: Number(campaign.canvasWidth) || 1000,
+                        height: Number(campaign.canvasHeight) || 1600
+                    }}
+                >
                     <FabricCanvas
                         ref={canvasRef}
                         baseImageUrl={campaign.baseImageUrl}
                         initialElements={elements}
                         readOnly={true}
-                        canvasWidth={Number(campaign.canvasWidth)}
-                        canvasHeight={Number(campaign.canvasHeight)}
+                        canvasWidth={Number(campaign.canvasWidth) || 1000}
+                        canvasHeight={Number(campaign.canvasHeight) || 1600}
                         onSave={() => { }}
                         onExport={() => { }}
                     />

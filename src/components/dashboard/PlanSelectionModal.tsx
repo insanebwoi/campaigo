@@ -32,7 +32,7 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
     const [transactionId, setTransactionId] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const UPI_ID = "919746222320@upi";
+    const UPI_ID = "ihsanmohammed320-1@okaxis";
     const PAYEE_NAME = "Campaigo";
     const WHATSAPP_NUMBER = "919746222320";
 
@@ -313,10 +313,13 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
 
                         {/* UPI ID Display */}
                         <div className={`text-center p-4 rounded-xl ${isDark ? 'bg-white/5' : 'bg-gray-50'} border ${theme.border}`}>
+                            <p className={`text-xs ${theme.textMuted} mb-1`}>Paying to</p>
+                            <p className={`font-bold text-lg ${theme.text} mb-3`}>{PAYEE_NAME}</p>
+                            <div className={`h-px ${theme.divider} my-3`}></div>
                             <p className={`text-xs ${theme.textMuted} mb-1`}>UPI ID</p>
                             <p className={`font-mono font-bold ${theme.text}`}>{UPI_ID}</p>
-                            <p className={`text-xs ${theme.textMuted} mt-2`}>
-                                Amount: <span className={`font-bold ${selectedPlan === 'pro' ? 'text-amber-500' : 'text-blue-500'}`}>₹{currentAmount}</span>
+                            <p className={`text-xs ${theme.textMuted} mt-3`}>
+                                Amount: <span className={`font-bold text-lg ${selectedPlan === 'pro' ? 'text-amber-500' : 'text-blue-500'}`}>₹{currentAmount}</span>
                             </p>
                         </div>
 

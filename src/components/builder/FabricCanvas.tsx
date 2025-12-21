@@ -8,7 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import toast from "react-hot-toast";
 import AddElementModal from "./AddElementModal";
-import { Trash2, Undo, Redo, Copy, ClipboardPaste, Type, Crop as CropIcon, X, Grid as GridIcon, ZoomIn, ZoomOut, Maximize, AlignLeft, AlignCenter, AlignRight, Plus, Save, Download, Layers, Edit, Square, Circle, Star, Settings } from "lucide-react";
+import { Trash2, Undo, Redo, Copy, ClipboardPaste, Type, Crop as CropIcon, X, Grid as GridIcon, ZoomIn, ZoomOut, Maximize, AlignLeft, AlignCenter, AlignRight, Plus, Save, Download, Layers, Edit, Square, Circle, Star, Settings, Share2 } from "lucide-react";
 import LayersPanel from "./LayersPanel";
 import StandardModal from "../common/StandardModal";
 
@@ -23,6 +23,8 @@ interface FabricCanvasProps {
     onSave: (elements: CampaignElement[], width: number, height: number, previewUrl?: string, silent?: boolean) => void;
     onExport: (dataUrl: string) => void;
     onSettings?: () => void;
+    onShare?: () => void;
+    onBaseImageChange?: (url: string) => void;
     readOnly?: boolean;
     isAutoSaving?: boolean;
     canvasWidth?: number;
@@ -33,9 +35,10 @@ export interface FabricCanvasHandle {
     download: () => void;
     getDataUrl: () => string | null;
     getCanvas: () => fabric.Canvas | null;
+    save: (silent?: boolean) => void;
 }
 
-const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ baseImageUrl, initialElements = [], onSave, onExport, onSettings, readOnly = false, canvasWidth, canvasHeight }, ref) => {
+const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ baseImageUrl, initialElements = [], onSave, onExport, onSettings, onShare, onBaseImageChange, readOnly = false, canvasWidth, canvasHeight }, ref) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const [fabricCanvas, setFabricCanvas] = useState<fabric.Canvas | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -120,30 +123,30 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
                     const img = new fabric.FabricImage(imgElement);
 
-                    // Determine dimensions
-                    let width, height, scaleX, scaleY;
+                    // Get natural image dimensions
+                    const naturalWidth = imgElement.naturalWidth || 1200;
+                    const naturalHeight = imgElement.naturalHeight || 800;
+
+                    // Calculate scale and final canvas dimensions
+                    // Canvas will exactly match the scaled image size
+                    let scale;
 
                     if (canvasWidth && canvasHeight) {
-                        // Use provided dimensions
-                        width = Number(canvasWidth);
-                        height = Number(canvasHeight);
-                        // Use independent scales based on natural image dimensions to perfectly match the design
-                        scaleX = width / (imgElement.naturalWidth || 1);
-                        scaleY = height / (imgElement.naturalHeight || 1);
+                        // Calculate a scale that fits image within the provided dimensions
+                        const scaleX = Number(canvasWidth) / naturalWidth;
+                        const scaleY = Number(canvasHeight) / naturalHeight;
+                        scale = Math.min(scaleX, scaleY);
                     } else {
-                        // New project - Calculate based on image
+                        // New project - limit max width
                         const maxWidth = 1200;
-                        const naturalWidth = imgElement.naturalWidth || 1200;
-                        const naturalHeight = imgElement.naturalHeight || 800;
-
-                        const scaleFactor = (naturalWidth > maxWidth) ? maxWidth / naturalWidth : 1;
-                        width = naturalWidth * scaleFactor;
-                        height = naturalHeight * scaleFactor;
-                        scaleX = scaleFactor;
-                        scaleY = scaleFactor;
+                        scale = (naturalWidth > maxWidth) ? maxWidth / naturalWidth : 1;
                     }
 
-                    baseScale.current = Math.min(scaleX, scaleY);
+                    // Set canvas dimensions to EXACTLY match the scaled image
+                    const width = naturalWidth * scale;
+                    const height = naturalHeight * scale;
+
+                    baseScale.current = scale;
                     originalSize.current = { width, height };
 
                     // @ts-ignore
@@ -151,9 +154,10 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
                     canvas.setDimensions({ width, height });
 
+                    // Image fills the entire canvas (no offset since canvas = image size)
                     img.set({
-                        scaleX: scaleX,
-                        scaleY: scaleY,
+                        scaleX: scale,
+                        scaleY: scale,
                         selectable: false,
                         evented: false,
                         left: 0,
@@ -689,7 +693,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             return;
         }
 
-        // Get canvas dimensions for denormalization
+        // Get current canvas dimensions for denormalization
+        // Normalized values are percentages (0-1) that should be applied to current canvas size
         const currentWidth = originalSize.current?.width || fabricCanvas.width || BASE_WIDTH;
         const currentHeight = originalSize.current?.height || fabricCanvas.height || BASE_HEIGHT;
 
@@ -1205,9 +1210,10 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
             const sanitizedElements = JSON.parse(JSON.stringify(elements));
 
-            // Always save BASE dimensions, not current canvas dimensions
-            // This ensures consistent coordinate system across devices
-            onSave(sanitizedElements, BASE_WIDTH, BASE_HEIGHT, previewUrl, silent);
+            // Use actual canvas dimensions (from the base image) for consistent rendering
+            const actualWidth = originalSize.current?.width || canvasWidth;
+            const actualHeight = originalSize.current?.height || canvasHeight;
+            onSave(sanitizedElements, actualWidth, actualHeight, previewUrl, silent);
 
             if (!silent) {
                 // Show inline success animation instead of toast
@@ -1284,21 +1290,47 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         getDataUrl: () => {
             if (!fabricCanvas) return null;
             try {
-                // Determine target scale (default to 2x for retina/high-res unless it's already huge)
-                const zoom = fabricCanvas.getZoom();
-                const multiplier = readOnly ? 2 : (2 / (zoom || 1));
+                // Get the background image to determine export bounds
+                const bgImage = fabricCanvas.backgroundImage as fabric.FabricImage | null;
 
-                return fabricCanvas.toDataURL({
-                    format: 'png',
-                    quality: 1,
-                    multiplier: multiplier
-                });
+                if (bgImage) {
+                    // Calculate the actual bounds of the background image
+                    const left = bgImage.left || 0;
+                    const top = bgImage.top || 0;
+                    const width = (bgImage.width || 0) * (bgImage.scaleX || 1);
+                    const height = (bgImage.height || 0) * (bgImage.scaleY || 1);
+
+                    // Export only the background image area
+                    const zoom = fabricCanvas.getZoom();
+                    const multiplier = readOnly ? 2 : Math.max(1, 2 / (zoom || 1));
+
+                    return fabricCanvas.toDataURL({
+                        format: 'png',
+                        quality: 1,
+                        multiplier: multiplier,
+                        left: left,
+                        top: top,
+                        width: width,
+                        height: height
+                    });
+                } else {
+                    // Fallback: export entire canvas if no background image
+                    const zoom = fabricCanvas.getZoom();
+                    const multiplier = readOnly ? 2 : (2 / (zoom || 1));
+
+                    return fabricCanvas.toDataURL({
+                        format: 'png',
+                        quality: 1,
+                        multiplier: multiplier
+                    });
+                }
             } catch (err) {
                 console.error('getDataUrl failed:', err);
                 return null;
             }
         },
-        getCanvas: () => fabricCanvas
+        getCanvas: () => fabricCanvas,
+        save: handleSave
     }));
 
     // Selection Handling
@@ -1757,25 +1789,9 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
     const handleZoomToFit = () => {
         if (!fabricCanvas) return;
-        const canvasWidth = fabricCanvas.getWidth();
-        const canvasHeight = fabricCanvas.getHeight();
-        const objects = fabricCanvas.getObjects();
-
-        if (objects.length === 0) {
-            handleZoomReset();
-            return;
-        }
-
-        const group = new fabric.Group(objects);
-        const groupWidth = group.width || 1;
-        const groupHeight = group.height || 1;
-
-        const zoomX = canvasWidth / groupWidth;
-        const zoomY = canvasHeight / groupHeight;
-        const zoom = Math.min(zoomX, zoomY) * 0.9; // 90% to add padding
-
-        setCanvasZoom(zoom);
-        fabricCanvas.setZoom(zoom);
+        // Reset to 100% zoom
+        setCanvasZoom(1);
+        fabricCanvas.setZoom(1);
         fabricCanvas.renderAll();
     };
 
@@ -2078,11 +2094,11 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                             <span className="relative z-10 text-sm font-bold tracking-tight uppercase">Settings</span>
                         </button>
                         <button
-                            onClick={handleExport}
+                            onClick={() => onShare?.()}
                             className={`w-full flex items-center gap-3 px-4 py-2.5 ${isDark ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30' : 'bg-emerald-600 text-white hover:bg-emerald-700'} rounded-xl font-medium transition text-sm`}
                         >
-                            <Download className="w-4 h-4" />
-                            Share / Export
+                            <Share2 className="w-4 h-4" />
+                            Share
                         </button>
                         <button
                             onClick={deleteSelectedElement}
@@ -2096,11 +2112,17 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             </div>
 
             {/* Canvas Area (order-first on mobile to be above toolbar) */}
-            <div className="flex-1 relative order-first md:order-2">
-                <div className={`${theme.cardSolid} rounded-2xl border ${theme.border} p-2 md:p-6 flex items-center justify-center min-h-[350px] md:min-h-[500px]`}>
+            <div className="flex-1 relative order-first md:order-2 flex items-center justify-center">
+                <div
+                    className={`relative w-full h-full min-h-[350px] md:min-h-[calc(100vh-150px)] rounded-2xl flex items-center justify-center overflow-hidden ${isDark ? 'bg-gray-800/50' : 'bg-gray-100/80'}`}
+                    style={{
+                        backgroundImage: 'radial-gradient(circle, rgba(0,0,0,0.05) 1px, transparent 1px)',
+                        backgroundSize: '20px 20px'
+                    }}
+                >
                     <div
                         ref={containerRef}
-                        className={`border ${theme.border} shadow-xl rounded-lg ${isDark ? 'bg-gray-900' : 'bg-white'} inline-block overflow-hidden`}
+                        className={`border ${theme.border} shadow-2xl rounded-lg ${isDark ? 'bg-gray-900' : 'bg-white'} overflow-hidden`}
                         onContextMenu={(e) => e.preventDefault()}
                     >
                         <canvas ref={canvasRef} />
