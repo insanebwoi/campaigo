@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { uploadToStorage } from "@/lib/storage";
+import { handleImageWithFallback, validateImage, formatBytes, IMAGE_CONFIG } from "@/lib/imageHandler";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import StandardModal from '../common/StandardModal';
@@ -230,6 +231,18 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
     const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0] || null;
         if (file) {
+            // Validate file before processing
+            const validation = validateImage(file);
+            if (!validation.valid && validation.error?.type === 'size_exceeded') {
+                toast.error(
+                    `Image too large (${formatBytes(file.size)}). Max: ${formatBytes(IMAGE_CONFIG.MAX_FILE_SIZE)}. Image will be compressed.`,
+                    { duration: 4000 }
+                );
+            } else if (!validation.valid) {
+                toast.error(validation.error?.message || 'Invalid image file');
+                return;
+            }
+
             if (imagePreview && !imagePreview.startsWith('http')) {
                 URL.revokeObjectURL(imagePreview);
             }
@@ -278,30 +291,46 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
         if (!imageFile || !user?.uid) return;
         if (!fieldName.trim()) { toast.error("Field name required"); return; }
         setIsSubmitting(true);
+        setUploadProgress('Uploading...');
+
         try {
             const filePath = `users/${user.uid}/images/${Date.now()}-${imageFile.name}`;
+
+            // Always upload to storage for persistent URLs (critical for public links)
             const result = await uploadToStorage(imageFile, filePath);
+
             onAddImage(result.url, fieldName);
+            toast.success('Image added!');
             onClose();
-        } catch (err) {
-            toast.error("Upload failed");
+        } catch (err: any) {
+            console.error('Image submit error:', err);
+            toast.error(err.message || 'Failed to upload image');
         } finally {
             setIsSubmitting(false);
+            setUploadProgress(null);
         }
     };
 
     const handleStickerSubmit = async () => {
         if (!imageFile || !user?.uid) return;
         setIsSubmitting(true);
+        setUploadProgress('Uploading...');
+
         try {
             const filePath = `users/${user.uid}/stickers/${Date.now()}-${imageFile.name}`;
+
+            // Always upload to storage for persistent URLs
             const result = await uploadToStorage(imageFile, filePath);
+
             onAddSticker(result.url);
+            toast.success('Sticker added!');
             onClose();
-        } catch (err) {
-            toast.error("Upload failed");
+        } catch (err: any) {
+            console.error('Sticker submit error:', err);
+            toast.error(err.message || 'Failed to upload sticker');
         } finally {
             setIsSubmitting(false);
+            setUploadProgress(null);
         }
     };
 

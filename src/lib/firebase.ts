@@ -4,13 +4,13 @@ import { getFirestore } from "firebase/firestore";
 import { getFunctions } from "firebase/functions";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyBUlcESRKfBWRi95kyjG0jxMaB3x5-iA88",
-  authDomain: "campaigo.firebaseapp.com",
-  projectId: "campaigo",
-  storageBucket: "campaigo.firebasestorage.app",
-  messagingSenderId: "728306329784",
-  appId: "1:728306329784:web:310dfee0540c5bc6b52c4d",
-  measurementId: "G-8SS15YJVVY"
+  apiKey: "AIzaSyAQioXOYXxVGMmEvbMlaJDPJx0K2-vKZjA",
+  authDomain: "campaign-c.firebaseapp.com",
+  projectId: "campaign-c",
+  storageBucket: "campaign-c.firebasestorage.app",
+  messagingSenderId: "10100354251",
+  appId: "1:10100354251:web:38512d4124455c24917f4e",
+  measurementId: "G-CH90XNWJYQ"
 };
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();

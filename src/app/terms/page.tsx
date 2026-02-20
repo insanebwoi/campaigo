@@ -13,7 +13,7 @@ export default function TermsPage() {
         <div className={`min-h-screen ${theme.bg} flex flex-col`}>
             <Header />
 
-            <main className="flex-1 py-12 px-6">
+            <main className="flex-1 pt-32 pb-24 px-6 relative z-10">
                 <div className="max-w-4xl mx-auto">
                     <div className="text-center mb-16">
                         <div className={`w-16 h-16 ${isDark ? 'bg-amber-500/10' : 'bg-amber-50'} text-amber-500 rounded-2xl flex items-center justify-center mx-auto mb-6 border ${isDark ? 'border-amber-500/20' : 'border-amber-100'}`}>
@@ -62,7 +62,7 @@ export default function TermsPage() {
                                     You retain ownership of the content you create on Campaigo. However, by using our platform, you grant us a license to host and display your content to fulfill your requests (such as sharing links).
                                 </p>
                                 <p>
-                                    Campaigo's interface, branding, and underlying technology are the exclusive property of Techno Talim and its licensors.
+                                    Campaigo&apos;s interface, branding, and underlying technology are the exclusive property of Techno Talim and its licensors.
                                 </p>
                             </div>
                         </section>
@@ -73,7 +73,7 @@ export default function TermsPage() {
                                 <h2 className={`text-2xl font-bold ${theme.text}`}>Limitation of Liability</h2>
                             </div>
                             <p className={`${theme.textSecondary} leading-relaxed`}>
-                                Campaigo is provided "as is" without any warranties. We are not liable for any damages arising from your use of the platform, including lost data or service interruptions.
+                                Campaigo is provided &quot;as is&quot; without any warranties. We are not liable for any damages arising from your use of the platform, including lost data or service interruptions.
                             </p>
                         </section>
 

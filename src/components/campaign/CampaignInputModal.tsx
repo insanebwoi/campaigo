@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Campaign, CampaignElement } from "@/types";
 import { uploadToStorage } from "@/lib/storage";
-import { X, Upload, CheckCircle, XCircle, Crop as CropIcon } from "lucide-react";
+import { validateImage, formatBytes, IMAGE_CONFIG } from "@/lib/imageHandler";
+import { X, Upload, CheckCircle, XCircle, Crop as CropIcon, AlertCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import Cropper from 'react-easy-crop';
 import { getCroppedImg } from '@/lib/cropImage';
@@ -44,8 +45,24 @@ export default function CampaignInputModal({ isOpen, onClose, campaign, onGenera
         );
     };
 
+    const [currentFile, setCurrentFile] = useState<File | null>(null);
+    const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+
     const handleFileSelect = (id: string, file: File) => {
+        // Validate file size upfront
+        const validation = validateImage(file);
+        if (!validation.valid && validation.error?.type === 'size_exceeded') {
+            toast.error(
+                `Image too large (${formatBytes(file.size)}). Maximum size is ${formatBytes(IMAGE_CONFIG.MAX_FILE_SIZE)}. The image will be compressed.`,
+                { duration: 4000 }
+            );
+        } else if (!validation.valid) {
+            toast.error(validation.error?.message || 'Invalid image file');
+            return;
+        }
+
         setCurrentImageId(id);
+        setCurrentFile(file);
         if (imagePreview && !imagePreview.startsWith('http')) {
             URL.revokeObjectURL(imagePreview);
         }
@@ -92,19 +109,25 @@ export default function CampaignInputModal({ isOpen, onClose, campaign, onGenera
 
     const handleImageUpload = async (id: string, file: File) => {
         setUploading((prev) => ({ ...prev, [id]: true }));
+        setUploadStatus('Uploading...');
+
         try {
             const path = `/campaign-uploads/${campaign.id}/${Date.now()}-${file.name}`;
+
+            // Always upload to storage for persistent URLs
             const result = await uploadToStorage(file, path);
 
             setElements((prev) =>
                 prev.map((el) => (el.id === id ? { ...el, src: result.url } : el))
             );
+
             toast.success("Image uploaded!");
-        } catch (error) {
-            console.error("Upload error:", error);
-            toast.error("Failed to upload image");
+        } catch (error: any) {
+            console.error("Image upload error:", error);
+            toast.error(error.message || 'Failed to upload image.');
         } finally {
             setUploading((prev) => ({ ...prev, [id]: false }));
+            setUploadStatus(null);
         }
     };
 
@@ -201,7 +224,10 @@ export default function CampaignInputModal({ isOpen, onClose, campaign, onGenera
                                                 className={`text-sm ${isDark ? 'text-amber-400' : 'text-amber-600'} hover:underline font-medium`}
                                                 disabled={uploading[el.id]}
                                             >
-                                                {uploading[el.id] ? "Uploading..." : "Change Image"}
+                                                {uploading[el.id]
+                                                    ? (uploadStatus || "Processing...")
+                                                    : "Change Image"
+                                                }
                                             </button>
                                             <input
                                                 type="file"
@@ -213,7 +239,14 @@ export default function CampaignInputModal({ isOpen, onClose, campaign, onGenera
                                                     if (file) handleFileSelect(el.id, file);
                                                 }}
                                             />
-                                            <p className={`text-xs ${theme.textMuted} mt-1`}>Supported: JPG, PNG</p>
+                                            <p className={`text-xs ${theme.textMuted} mt-1`}>
+                                                JPG, PNG • Max {formatBytes(IMAGE_CONFIG.MAX_FILE_SIZE)}
+                                            </p>
+                                            {uploading[el.id] && uploadStatus && (
+                                                <p className={`text-xs ${isDark ? 'text-amber-400' : 'text-amber-600'} mt-1 animate-pulse`}>
+                                                    {uploadStatus}
+                                                </p>
+                                            )}
                                         </div>
                                     </div>
                                 ) : (

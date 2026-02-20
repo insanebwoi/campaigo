@@ -13,7 +13,7 @@ export default function PrivacyPage() {
         <div className={`min-h-screen ${theme.bg} flex flex-col`}>
             <Header />
 
-            <main className="flex-1 py-12 px-6">
+            <main className="flex-1 pt-32 pb-24 px-6 relative z-10">
                 <div className="max-w-4xl mx-auto">
                     <div className="text-center mb-16">
                         <div className={`w-16 h-16 ${isDark ? 'bg-blue-500/10' : 'bg-blue-50'} text-blue-500 rounded-2xl flex items-center justify-center mx-auto mb-6 border ${isDark ? 'border-blue-500/20' : 'border-blue-100'}`}>

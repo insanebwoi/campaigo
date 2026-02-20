@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import * as fabric from "fabric";
 import { CampaignElement, ElementType } from "@/types";
 import { uploadToStorage } from "@/lib/storage";
+import { handleImageWithFallback, validateImage, formatBytes, IMAGE_CONFIG } from "@/lib/imageHandler";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import toast from "react-hot-toast";
@@ -36,6 +37,7 @@ export interface FabricCanvasHandle {
     getDataUrl: () => string | null;
     getCanvas: () => fabric.Canvas | null;
     save: (silent?: boolean) => void;
+    isReady: () => boolean;
 }
 
 const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ baseImageUrl, initialElements = [], onSave, onExport, onSettings, onShare, onBaseImageChange, readOnly = false, canvasWidth, canvasHeight }, ref) => {
@@ -71,6 +73,10 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     const [showSaveSuccess, setShowSaveSuccess] = useState(false);
     const [isMobile, setIsMobile] = useState(false);
 
+    // Track pending image loads for readOnly mode
+    const pendingImageLoads = useRef<number>(0);
+    const [imagesReady, setImagesReady] = useState(true);
+
     // Check for mobile on mount
     useEffect(() => {
         const checkMobile = () => {
@@ -85,15 +91,22 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     const loadImageSecurely = (url: string): Promise<HTMLImageElement> => {
         return new Promise((resolve, reject) => {
             const img = new Image();
-            img.crossOrigin = "anonymous";
 
-            img.src = url;
+            // Only set crossOrigin for remote URLs, NOT for blob: or data: URLs
+            // Blob and data URLs don't need CORS and can fail if crossOrigin is set
+            const isLocalUrl = url.startsWith('blob:') || url.startsWith('data:');
+            if (!isLocalUrl) {
+                img.crossOrigin = "anonymous";
+            }
 
             img.onload = () => resolve(img);
             img.onerror = (e) => {
-                console.error("Error loading image:", url, e);
+                console.error("Error loading image:", url.substring(0, 100), e);
                 reject(e);
             };
+
+            // Set src AFTER setting crossOrigin and event handlers
+            img.src = url;
         });
     };
 
@@ -561,10 +574,17 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         // If readOnly is true, we allow updates to existing objects
         if (fabricCanvas.getObjects().length > 0) {
             if (readOnly) {
+                console.log('[FabricCanvas readOnly] Updating elements, canvas objects:', fabricCanvas.getObjects().length, 'initialElements:', initialElements.length);
                 initialElements.forEach(el => {
-                    // @ts-ignore
-                    const obj = fabricCanvas.getObjects().find(o => o.id === el.id);
+                    // @ts-ignore - Find object by ID first, then try fieldName as fallback
+                    let obj = fabricCanvas.getObjects().find(o => o.id === el.id);
+                    // @ts-ignore - Also try to find by fieldName for image placeholders
+                    if (!obj && el.fieldName) {
+                        obj = fabricCanvas.getObjects().find(o => (o as any).fieldName === el.fieldName);
+                        if (obj) console.log('[FabricCanvas] Found object by fieldName:', el.fieldName);
+                    }
                     if (obj) {
+                        console.log('[FabricCanvas] Found matching object for element:', el.type, el.fieldName, 'src:', el.src?.substring(0, 50));
                         if (el.type === 'text' || el.type === 'number') {
                             // @ts-ignore
                             if (obj.text !== el.value) {
@@ -574,14 +594,39 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                             }
                         } else if ((el.type === 'image' || el.type === 'sticker') && el.src) {
                             // Update image src if changed - need to replace the entire image object
+                            // Check if obj is a placeholder (Rect/Circle) or an image with different src
                             // @ts-ignore
-                            if (obj.getSrc && obj.getSrc() !== el.src) {
+                            const currentSrc = obj.getSrc ? obj.getSrc() : null;
+                            const needsUpdate = !currentSrc || currentSrc !== el.src;
+                            console.log('[FabricCanvas] Image element - currentSrc:', currentSrc?.substring(0, 50), 'needsUpdate:', needsUpdate);
+
+                            if (needsUpdate) {
+                                // Track this pending image load
+                                console.log('[FabricCanvas] Starting image load for:', el.src?.substring(0, 80));
+                                pendingImageLoads.current++;
+                                setImagesReady(false);
+
                                 loadImageSecurely(el.src).then(imgElement => {
                                     const newImg = new fabric.FabricImage(imgElement);
 
-                                    // Get the target dimensions (the original element's rendered size)
-                                    const targetWidth = el.width || (obj.width ? obj.width * (obj.scaleX || 1) : 100);
-                                    const targetHeight = el.height || (obj.height ? obj.height * (obj.scaleY || 1) : 100);
+                                    // Get the target dimensions from the element or placeholder
+                                    // For circle placeholders, use radius * 2 for dimensions
+                                    // @ts-ignore
+                                    const isCircle = obj.radius !== undefined;
+                                    let targetWidth, targetHeight;
+
+                                    if (el.width && el.height) {
+                                        targetWidth = el.width;
+                                        targetHeight = el.height;
+                                    } else if (isCircle) {
+                                        // @ts-ignore
+                                        targetWidth = obj.radius * 2;
+                                        // @ts-ignore
+                                        targetHeight = obj.radius * 2;
+                                    } else {
+                                        targetWidth = obj.width ? obj.width * (obj.scaleX || 1) : 100;
+                                        targetHeight = obj.height ? obj.height * (obj.scaleY || 1) : 100;
+                                    }
 
                                     // Calculate scale to fit new image into target dimensions
                                     const newImgWidth = newImg.width || 100;
@@ -591,10 +636,22 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                                     const scaleX = targetWidth / newImgWidth;
                                     const scaleY = targetHeight / newImgHeight;
 
+                                    // Get position - for circles, adjust since they use center origin
+                                    let posLeft = obj.left || 0;
+                                    let posTop = obj.top || 0;
+
+                                    if (isCircle) {
+                                        // Circle uses center origin, so adjust position
+                                        // @ts-ignore
+                                        posLeft = (obj.left || 0) - (obj.radius || 0);
+                                        // @ts-ignore
+                                        posTop = (obj.top || 0) - (obj.radius || 0);
+                                    }
+
                                     // Copy position from original and apply calculated scale
                                     newImg.set({
-                                        left: obj.left,
-                                        top: obj.top,
+                                        left: posLeft,
+                                        top: posTop,
                                         scaleX: scaleX,
                                         scaleY: scaleY,
                                         angle: obj.angle,
@@ -631,8 +688,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                                             });
                                             newImg.set({ clipPath, originX: 'left', originY: 'top' });
                                             newImg.set({
-                                                left: obj.left,
-                                                top: obj.top
+                                                left: posLeft,
+                                                top: posTop
                                             });
                                         } else if (cropShape === 'star') {
                                             const outerRadius = Math.min(newImgWidth, newImgHeight) / 2;
@@ -656,8 +713,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                                             });
                                             newImg.set({ clipPath, originX: 'left', originY: 'top' });
                                             newImg.set({
-                                                left: obj.left,
-                                                top: obj.top
+                                                left: posLeft,
+                                                top: posTop
                                             });
                                         }
                                         // @ts-ignore
@@ -681,9 +738,35 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                                     }
 
                                     // Remove old and add new
+                                    console.log('[FabricCanvas] Image loaded successfully, replacing placeholder. Objects before:', fabricCanvas.getObjects().length);
+                                    console.log('[FabricCanvas] New image dimensions:', newImg.width, 'x', newImg.height, 'at scale', newImg.scaleX, newImg.scaleY);
+                                    console.log('[FabricCanvas] New image position: left=', newImg.left, 'top=', newImg.top);
+
                                     fabricCanvas.remove(obj);
+                                    console.log('[FabricCanvas] After remove, objects:', fabricCanvas.getObjects().length);
+
                                     fabricCanvas.add(newImg);
+                                    console.log('[FabricCanvas] After add, objects:', fabricCanvas.getObjects().length);
+
                                     fabricCanvas.requestRenderAll();
+                                    console.log('[FabricCanvas] requestRenderAll called');
+
+                                    // Mark this image load as complete
+                                    pendingImageLoads.current--;
+                                    console.log('[FabricCanvas] Pending loads remaining:', pendingImageLoads.current);
+                                    if (pendingImageLoads.current <= 0) {
+                                        pendingImageLoads.current = 0;
+                                        setImagesReady(true);
+                                        console.log('[FabricCanvas] All images ready!');
+                                    }
+                                }).catch(err => {
+                                    console.error('Failed to load image for canvas update:', err);
+                                    // Even on error, mark as complete so we don't hang
+                                    pendingImageLoads.current--;
+                                    if (pendingImageLoads.current <= 0) {
+                                        pendingImageLoads.current = 0;
+                                        setImagesReady(true);
+                                    }
                                 });
                             }
                         }
@@ -801,110 +884,181 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
                 loadFont();
             } else if ((el.type === 'image' || el.type === 'sticker') && el.src) {
-                loadImageSecurely(el.src).then(imgElement => {
-                    const img = new fabric.FabricImage(imgElement);
+                // In readOnly mode (public page), for image fields with fieldName:
+                // Show a placeholder instead of loading from DB to avoid CORS issues
+                // User will upload their own image which replaces this placeholder
+                if (readOnly && el.fieldName) {
+                    // Use exact saved dimensions from the element
+                    const placeholderWidth = pixelWidth || 150;
+                    const placeholderHeight = pixelHeight || 150;
 
-                    // Calculate scale based on saved dimensions vs original dimensions
-                    const scaleX = (pixelWidth && img.width) ? pixelWidth / img.width : 0.5;
-                    const scaleY = (pixelHeight && img.height) ? pixelHeight / img.height : 0.5;
+                    // Calculate border radius in pixels (same formula as used for actual images)
+                    const radiusPixels = el.borderRadius
+                        ? Math.min(placeholderWidth, placeholderHeight) * (el.borderRadius / 100)
+                        : 0;
 
-                    img.set({
-                        left: pixelX,
-                        top: pixelY,
-                        angle: el.rotation || 0,
-                        scaleX: scaleX,
-                        scaleY: scaleY,
-                        lockUniScaling: true, // Prevent stretching
-                        selectable: !readOnly,
-                        evented: !readOnly,
-                    });
-
-                    // Hide side controls to enforce uniform scaling
-                    img.setControlsVisibility({
-                        mt: false,
-                        mb: false,
-                        ml: false,
-                        mr: false,
-                    });
-
-                    // @ts-ignore
-                    img.elementType = el.type;
-                    // @ts-ignore
-                    img.fieldName = el.fieldName;
-                    // @ts-ignore
-                    if (el.cropShape) img.cropShape = el.cropShape;
-                    // @ts-ignore
-                    if (el.borderRadius) img.borderRadius = el.borderRadius;
-
-                    // @ts-ignore
-                    img.id = el.id;
-
-                    // Apply clip path for shaped images
-                    if (el.cropShape && el.cropShape !== 'rectangle') {
-                        const imgWidth = img.width || 100;
-                        const imgHeight = img.height || 100;
-
-                        if (el.cropShape === 'circle') {
-                            const radius = Math.min(imgWidth, imgHeight) / 2;
-                            const clipPath = new fabric.Circle({
-                                radius: radius,
-                                left: imgWidth / 2,
-                                top: imgHeight / 2,
-                                originX: 'center',
-                                originY: 'center',
-                            });
-                            img.set({ clipPath, originX: 'left', originY: 'top' });
-                            img.set({
-                                left: pixelX,
-                                top: pixelY
-                            });
-                        } else if (el.cropShape === 'star') {
-                            const outerRadius = Math.min(imgWidth, imgHeight) / 2;
-                            const innerRadius = outerRadius * 0.5;
-                            const points: { x: number; y: number }[] = [];
-
-                            for (let i = 0; i < 10; i++) {
-                                const radius = i % 2 === 0 ? outerRadius : innerRadius;
-                                const angle = (i * Math.PI) / 5 - Math.PI / 2;
-                                points.push({
-                                    x: radius * Math.cos(angle),
-                                    y: radius * Math.sin(angle)
-                                });
-                            }
-
-                            const clipPath = new fabric.Polygon(points, {
-                                left: imgWidth / 2,
-                                top: imgHeight / 2,
-                                originX: 'center',
-                                originY: 'center',
-                            });
-                            img.set({ clipPath, originX: 'left', originY: 'top' });
-                            img.set({
-                                left: pixelX,
-                                top: pixelY
-                            });
-                        }
-                    } else if (el.borderRadius && el.borderRadius > 0) {
-                        // Apply rounded rectangle clip path
-                        const imgWidth = img.width || 100;
-                        const imgHeight = img.height || 100;
-                        const radiusPixels = Math.min(imgWidth, imgHeight) * (el.borderRadius / 100);
-
-                        const clipPath = new fabric.Rect({
-                            width: imgWidth,
-                            height: imgHeight,
+                    // Use circle for circle cropShape
+                    if (el.cropShape === 'circle') {
+                        const radius = Math.min(placeholderWidth, placeholderHeight) / 2;
+                        const placeholder = new fabric.Circle({
+                            left: pixelX + placeholderWidth / 2,
+                            top: pixelY + placeholderHeight / 2,
+                            radius: radius,
+                            fill: '#e5e7eb', // Full opacity light gray
+                            stroke: '#9ca3af',
+                            strokeWidth: 2,
+                            strokeDashArray: [6, 4],
+                            originX: 'center',
+                            originY: 'center',
+                            selectable: false,
+                            evented: false,
+                        });
+                        // @ts-ignore
+                        placeholder.elementType = 'image';
+                        // @ts-ignore
+                        placeholder.fieldName = el.fieldName;
+                        // @ts-ignore
+                        placeholder.id = el.id;
+                        // @ts-ignore
+                        placeholder.cropShape = el.cropShape;
+                        // @ts-ignore
+                        placeholder.borderRadius = el.borderRadius;
+                        fabricCanvas.add(placeholder);
+                    } else {
+                        // Rectangle or rounded rectangle
+                        const placeholder = new fabric.Rect({
+                            left: pixelX,
+                            top: pixelY,
+                            width: placeholderWidth,
+                            height: placeholderHeight,
+                            fill: '#e5e7eb', // Full opacity light gray
+                            stroke: '#9ca3af',
+                            strokeWidth: 2,
+                            strokeDashArray: [6, 4],
                             rx: radiusPixels,
                             ry: radiusPixels,
-                            left: 0,
-                            top: 0,
-                            originX: 'left',
-                            originY: 'top',
+                            selectable: false,
+                            evented: false,
                         });
-                        img.set({ clipPath });
+                        // @ts-ignore
+                        placeholder.elementType = 'image';
+                        // @ts-ignore
+                        placeholder.fieldName = el.fieldName;
+                        // @ts-ignore
+                        placeholder.id = el.id;
+                        // @ts-ignore
+                        placeholder.cropShape = el.cropShape;
+                        // @ts-ignore
+                        placeholder.borderRadius = el.borderRadius;
+                        fabricCanvas.add(placeholder);
                     }
+                } else {
+                    // Normal loading for builder or stickers without fieldName
+                    loadImageSecurely(el.src).then(imgElement => {
+                        const img = new fabric.FabricImage(imgElement);
 
-                    fabricCanvas.add(img);
-                }).catch(err => console.error("Failed to load initial image element", err));
+                        // Calculate scale based on saved dimensions vs original dimensions
+                        const scaleX = (pixelWidth && img.width) ? pixelWidth / img.width : 0.5;
+                        const scaleY = (pixelHeight && img.height) ? pixelHeight / img.height : 0.5;
+
+                        img.set({
+                            left: pixelX,
+                            top: pixelY,
+                            angle: el.rotation || 0,
+                            scaleX: scaleX,
+                            scaleY: scaleY,
+                            lockUniScaling: true, // Prevent stretching
+                            selectable: !readOnly,
+                            evented: !readOnly,
+                        });
+
+                        // Hide side controls to enforce uniform scaling
+                        img.setControlsVisibility({
+                            mt: false,
+                            mb: false,
+                            ml: false,
+                            mr: false,
+                        });
+
+                        // @ts-ignore
+                        img.elementType = el.type;
+                        // @ts-ignore
+                        img.fieldName = el.fieldName;
+                        // @ts-ignore
+                        if (el.cropShape) img.cropShape = el.cropShape;
+                        // @ts-ignore
+                        if (el.borderRadius) img.borderRadius = el.borderRadius;
+
+                        // @ts-ignore
+                        img.id = el.id;
+
+                        // Apply clip path for shaped images
+                        if (el.cropShape && el.cropShape !== 'rectangle') {
+                            const imgWidth = img.width || 100;
+                            const imgHeight = img.height || 100;
+
+                            if (el.cropShape === 'circle') {
+                                const radius = Math.min(imgWidth, imgHeight) / 2;
+                                const clipPath = new fabric.Circle({
+                                    radius: radius,
+                                    left: imgWidth / 2,
+                                    top: imgHeight / 2,
+                                    originX: 'center',
+                                    originY: 'center',
+                                });
+                                img.set({ clipPath, originX: 'left', originY: 'top' });
+                                img.set({
+                                    left: pixelX,
+                                    top: pixelY
+                                });
+                            } else if (el.cropShape === 'star') {
+                                const outerRadius = Math.min(imgWidth, imgHeight) / 2;
+                                const innerRadius = outerRadius * 0.5;
+                                const points: { x: number; y: number }[] = [];
+
+                                for (let i = 0; i < 10; i++) {
+                                    const radius = i % 2 === 0 ? outerRadius : innerRadius;
+                                    const angle = (i * Math.PI) / 5 - Math.PI / 2;
+                                    points.push({
+                                        x: radius * Math.cos(angle),
+                                        y: radius * Math.sin(angle)
+                                    });
+                                }
+
+                                const clipPath = new fabric.Polygon(points, {
+                                    left: imgWidth / 2,
+                                    top: imgHeight / 2,
+                                    originX: 'center',
+                                    originY: 'center',
+                                });
+                                img.set({ clipPath, originX: 'left', originY: 'top' });
+                                img.set({
+                                    left: pixelX,
+                                    top: pixelY
+                                });
+                            }
+                        } else if (el.borderRadius && el.borderRadius > 0) {
+                            // Apply rounded rectangle clip path
+                            const imgWidth = img.width || 100;
+                            const imgHeight = img.height || 100;
+                            const radiusPixels = Math.min(imgWidth, imgHeight) * (el.borderRadius / 100);
+
+                            const clipPath = new fabric.Rect({
+                                width: imgWidth,
+                                height: imgHeight,
+                                rx: radiusPixels,
+                                ry: radiusPixels,
+                                left: 0,
+                                top: 0,
+                                originX: 'left',
+                                originY: 'top',
+                            });
+                            img.set({ clipPath });
+                        }
+
+                        fabricCanvas.add(img);
+                    }).catch(err => console.error("Failed to load initial image element", err));
+                }
             }
         });
 
@@ -1083,18 +1237,45 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0] && user) {
             const file = e.target.files[0];
-            const toastId = toast.loading("Uploading image...");
+
+            // Quick validation for file type
+            const validation = validateImage(file);
+            if (!validation.valid && validation.error?.type === 'invalid_type') {
+                toast.error(validation.error?.message || 'Invalid image file');
+                return;
+            }
+
+            // Warn if large (will be compressed)
+            if (!validation.valid && validation.error?.type === 'size_exceeded') {
+                toast(`Compressing large image...`, { icon: '🔄' });
+            }
+
+            const toastId = toast.loading("Uploading...");
+
             try {
+                // Validate image loads properly first
+                const tempImg = new Image();
+                tempImg.crossOrigin = "anonymous";
+
+                await new Promise<void>((resolve, reject) => {
+                    tempImg.onload = () => resolve();
+                    tempImg.onerror = () => reject(new Error("Failed to load image"));
+                    tempImg.src = URL.createObjectURL(file);
+                });
+
+                // Clean up temp URL
+                URL.revokeObjectURL(tempImg.src);
+
+                // Always upload to storage for persistent URL (critical for public links)
                 const result = await uploadToStorage(file, `/user-uploads/${user.uid}/elements/`);
-                // For direct upload via canvas (not modal), we might not have a field name. 
-                // We can default it or ask for it. For now, let's default to empty or generic.
+
+                // Add image to canvas with persistent URL
                 addImage(result.url, "Uploaded Image");
                 toast.success("Image added!", { id: toastId });
-            } catch (error) {
-                console.error("Upload error:", error);
-                toast.error("Failed to upload image", { id: toastId });
+            } catch (error: any) {
+                console.error("Image processing error:", error);
+                toast.error(error.message || "Failed to process image", { id: toastId });
             } finally {
-                // Reset input
                 if (fileInputRef.current) {
                     fileInputRef.current.value = "";
                 }
@@ -1330,7 +1511,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             }
         },
         getCanvas: () => fabricCanvas,
-        save: handleSave
+        save: handleSave,
+        isReady: () => imagesReady && pendingImageLoads.current === 0
     }));
 
     // Selection Handling
@@ -1551,7 +1733,9 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             return;
         }
 
-        // Removed loading toast for instant feel
+        // Show loading state
+        const toastId = toast.loading("Processing image...");
+
         try {
             const scaleX = image.naturalWidth / image.width;
             const scaleY = image.naturalHeight / image.height;
@@ -1567,110 +1751,128 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
             const croppedBlob = await getCroppedImg(editImageSrc, naturalCrop, cropShape, borderRadius);
 
-            // Determine file type based on shape
+            // Always use PNG for shaped images to preserve transparency
             const fileType = (cropShape !== 'rectangle' || borderRadius > 0) ? 'image/png' : 'image/jpeg';
             const fileExt = fileType === 'image/png' ? 'png' : 'jpg';
 
-            // Optimistic update: Show cropped image immediately
-            const blobUrl = URL.createObjectURL(croppedBlob);
-
             // Store original position and size
             // @ts-ignore
-            const originalLeft = selectedObject.left;
+            const originalLeft = selectedObject.left || 0;
             // @ts-ignore
-            const originalTop = selectedObject.top;
+            const originalTop = selectedObject.top || 0;
             // @ts-ignore
             const originalScaleX = selectedObject.scaleX || 1;
             // @ts-ignore
             const originalScaleY = selectedObject.scaleY || 1;
+            // @ts-ignore
+            const originalId = selectedObject.id;
 
-            // Load the cropped image as a new Fabric image
-            fabric.FabricImage.fromURL(blobUrl).then((newImg) => {
-                if (!newImg || !fabricCanvas) return;
+            // UPLOAD FIRST to get persistent URL (this is key for public links!)
+            toast.loading("Uploading...", { id: toastId });
+            const croppedFile = new File([croppedBlob], `cropped-${Date.now()}.${fileExt}`, { type: fileType });
+            const uploadResult = await uploadToStorage(croppedFile, `/user-uploads/${user?.uid}/elements/`);
 
-                // Copy properties from old object
-                newImg.set({
-                    left: originalLeft,
-                    top: originalTop,
-                    scaleX: originalScaleX,
-                    scaleY: originalScaleY,
-                });
+            console.log("Image uploaded to:", uploadResult.url);
 
-                // @ts-ignore
-                newImg.elementType = selectedObject.elementType;
-                // @ts-ignore
-                newImg.fieldName = editFieldName;
-                // @ts-ignore - Store crop shape information
-                newImg.cropShape = cropShape;
-                // @ts-ignore
-                newImg.borderRadius = borderRadius;
-
-                // Remove old object and add new one
-                fabricCanvas.remove(selectedObject);
-                fabricCanvas.add(newImg);
-                fabricCanvas.setActiveObject(newImg);
-                fabricCanvas.renderAll();
-
-                // Update selectedObject reference
-                setSelectedObject(newImg);
-
-                toast.success("Updated!");
-                setIsEditModalOpen(false);
-
-                // Upload in background
-                const croppedFile = new File([croppedBlob], `cropped-${Date.now()}.${fileExt}`, { type: fileType });
-                uploadToStorage(croppedFile, `/user-uploads/${user?.uid}/elements/`)
-                    .then((result) => {
-                        // Update to permanent URL
-                        if (fabricCanvas && fabricCanvas.getObjects().includes(newImg)) {
-                            fabric.FabricImage.fromURL(result.url).then((permanentImg) => {
-                                if (!permanentImg || !fabricCanvas) return;
-
-                                // Copy all properties
-                                permanentImg.set({
-                                    left: newImg.left,
-                                    top: newImg.top,
-                                    scaleX: newImg.scaleX,
-                                    scaleY: newImg.scaleY,
-                                    angle: newImg.angle,
-                                });
-
-                                // @ts-ignore - Copy custom properties
-                                permanentImg.elementType = newImg.elementType;
-                                // @ts-ignore
-                                permanentImg.fieldName = newImg.fieldName;
-                                // @ts-ignore - Copy crop shape information
-                                permanentImg.cropShape = newImg.cropShape;
-                                // @ts-ignore
-                                permanentImg.borderRadius = newImg.borderRadius;
-
-                                // Replace with permanent URL version
-                                fabricCanvas.remove(newImg);
-                                fabricCanvas.add(permanentImg);
-                                fabricCanvas.setActiveObject(permanentImg);
-                                fabricCanvas.renderAll();
-                                saveHistory(fabricCanvas);
-
-                                // Update reference
-                                setSelectedObject(permanentImg);
-
-                                console.log("Background upload complete, image updated");
-                            });
-                        }
-                    })
-                    .catch(err => {
-                        console.error("Background upload failed", err);
-                        // Still save history with blob URL
-                        saveHistory(fabricCanvas);
-                    });
-            }).catch((err) => {
-                console.error("Failed to load cropped image:", err);
-                toast.error("Failed to apply crop");
+            // Now create the Fabric image with the permanent URL
+            const newImg = await fabric.FabricImage.fromURL(uploadResult.url, {
+                crossOrigin: 'anonymous'
             });
+
+            if (!newImg || !fabricCanvas) {
+                throw new Error("Failed to create image from uploaded URL");
+            }
+
+            // Copy properties from old object
+            newImg.set({
+                left: originalLeft,
+                top: originalTop,
+                scaleX: originalScaleX,
+                scaleY: originalScaleY,
+            });
+
+            // Set custom properties
+            // @ts-ignore
+            newImg.elementType = selectedObject.elementType;
+            // @ts-ignore
+            newImg.fieldName = editFieldName;
+            // @ts-ignore
+            newImg.cropShape = cropShape;
+            // @ts-ignore
+            newImg.borderRadius = borderRadius;
+            // @ts-ignore
+            newImg.id = originalId;
+
+            // Apply clip path for shaped images
+            const imgWidth = newImg.width || 100;
+            const imgHeight = newImg.height || 100;
+
+            if (cropShape && cropShape !== 'rectangle') {
+                if (cropShape === 'circle') {
+                    const radius = Math.min(imgWidth, imgHeight) / 2;
+                    const clipPath = new fabric.Circle({
+                        radius: radius,
+                        left: imgWidth / 2,
+                        top: imgHeight / 2,
+                        originX: 'center',
+                        originY: 'center',
+                    });
+                    newImg.set({ clipPath, originX: 'left', originY: 'top' });
+                } else if (cropShape === 'star') {
+                    const outerRadius = Math.min(imgWidth, imgHeight) / 2;
+                    const innerRadius = outerRadius * 0.5;
+                    const points: { x: number; y: number }[] = [];
+
+                    for (let i = 0; i < 10; i++) {
+                        const radius = i % 2 === 0 ? outerRadius : innerRadius;
+                        const angle = (i * Math.PI) / 5 - Math.PI / 2;
+                        points.push({
+                            x: radius * Math.cos(angle),
+                            y: radius * Math.sin(angle)
+                        });
+                    }
+
+                    const clipPath = new fabric.Polygon(points, {
+                        left: imgWidth / 2,
+                        top: imgHeight / 2,
+                        originX: 'center',
+                        originY: 'center',
+                    });
+                    newImg.set({ clipPath, originX: 'left', originY: 'top' });
+                }
+            } else if (borderRadius && borderRadius > 0) {
+                const radiusPixels = Math.min(imgWidth, imgHeight) * (borderRadius / 100);
+                const clipPath = new fabric.Rect({
+                    width: imgWidth,
+                    height: imgHeight,
+                    rx: radiusPixels,
+                    ry: radiusPixels,
+                    left: 0,
+                    top: 0,
+                    originX: 'left',
+                    originY: 'top',
+                });
+                newImg.set({ clipPath });
+            }
+
+            // Remove old object and add new one
+            fabricCanvas.remove(selectedObject);
+            fabricCanvas.add(newImg);
+            fabricCanvas.setActiveObject(newImg);
+            fabricCanvas.renderAll();
+
+            // Save history with the permanent URL
+            saveHistory(fabricCanvas);
+
+            // Update selectedObject reference
+            setSelectedObject(newImg);
+
+            toast.success("Image updated!", { id: toastId });
+            setIsEditModalOpen(false);
 
         } catch (e) {
             console.error("Crop failed:", e);
-            toast.error("Failed to crop image");
+            toast.error("Failed to crop image", { id: toastId });
         }
     };
 

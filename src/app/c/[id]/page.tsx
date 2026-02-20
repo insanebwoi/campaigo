@@ -11,6 +11,7 @@ import { Download, Share2, Copy, ArrowRight, ArrowLeft, Check, Image, Type, Hash
 import ReactCrop, { type Crop as CropType, type PixelCrop, centerCrop, makeAspectCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { getCroppedImg } from '@/lib/cropImage';
+import { uploadToStorage } from '@/lib/storage';
 import { useTheme } from '@/context/ThemeContext';
 import StandardModal from '@/components/common/StandardModal';
 import MinimalHeader from '@/components/common/MinimalHeader';
@@ -80,6 +81,16 @@ function ImageCropModal({
             height
         );
         setCrop(newCrop);
+
+        // Initialize completedCrop with pixel values so user can apply immediately
+        const initialPixelCrop: PixelCrop = {
+            unit: 'px',
+            x: (newCrop.x / 100) * width,
+            y: (newCrop.y / 100) * height,
+            width: (newCrop.width / 100) * width,
+            height: (newCrop.height / 100) * height,
+        };
+        setCompletedCrop(initialPixelCrop);
     };
 
     const handleCropSave = async () => {
@@ -101,8 +112,12 @@ function ImageCropModal({
 
         try {
             const croppedBlob = await getCroppedImg(imageSrc, naturalCrop, cropShape, borderRadius);
-            const croppedUrl = URL.createObjectURL(croppedBlob);
-            onCropComplete(croppedUrl);
+
+            // Upload to storage for persistent URL (critical for public links!)
+            const croppedFile = new File([croppedBlob], `public-crop-${Date.now()}.png`, { type: 'image/png' });
+            const result = await uploadToStorage(croppedFile, '/public-uploads/');
+
+            onCropComplete(result.url);
         } catch (err) {
             console.error('Crop failed:', err);
             onCancel();
@@ -150,7 +165,7 @@ function ImageCropModal({
                                 alt="Crop preview"
                                 onLoad={onImageLoad}
                                 className="max-w-full max-h-[40vh] object-contain"
-                                crossOrigin="anonymous"
+                                crossOrigin={imageSrc.startsWith('blob:') ? undefined : 'anonymous'}
                             />
                         </ReactCrop>
                     </div>
@@ -202,6 +217,7 @@ function StepFormModal({
     const [showCropModal, setShowCropModal] = useState(false);
     const [pendingImageSrc, setPendingImageSrc] = useState<string | null>(null);
     const [pendingFieldName, setPendingFieldName] = useState<string | null>(null);
+    const [pendingFile, setPendingFile] = useState<File | null>(null);
 
     const currentField = fields[currentStep];
     const isLastStep = currentStep === fields.length - 1;
@@ -234,7 +250,8 @@ function StepFormModal({
             const file = e.target.files[0];
             const imageUrl = URL.createObjectURL(file);
 
-            // Open crop modal
+            // Store file for later upload if crop is cancelled
+            setPendingFile(file);
             setPendingImageSrc(imageUrl);
             setPendingFieldName(currentField.fieldName);
             setShowCropModal(true);
@@ -245,19 +262,34 @@ function StepFormModal({
         if (pendingFieldName) {
             onInputChange(pendingFieldName, croppedUrl);
         }
-        setShowCropModal(false);
-        setPendingImageSrc(null);
-        setPendingFieldName(null);
-    };
-
-    const handleCropCancel = () => {
-        // Use original image without cropping
-        if (pendingFieldName && pendingImageSrc) {
-            onInputChange(pendingFieldName, pendingImageSrc);
+        // Clean up blob URL
+        if (pendingImageSrc) {
+            URL.revokeObjectURL(pendingImageSrc);
         }
         setShowCropModal(false);
         setPendingImageSrc(null);
         setPendingFieldName(null);
+        setPendingFile(null);
+    };
+
+    const handleCropCancel = async () => {
+        // When crop is cancelled, upload the original file to storage
+        if (pendingFieldName && pendingFile) {
+            try {
+                const result = await uploadToStorage(pendingFile, '/public-uploads/');
+                onInputChange(pendingFieldName, result.url);
+            } catch (err) {
+                console.error('Upload failed on cancel:', err);
+            }
+        }
+        // Clean up blob URL
+        if (pendingImageSrc) {
+            URL.revokeObjectURL(pendingImageSrc);
+        }
+        setShowCropModal(false);
+        setPendingImageSrc(null);
+        setPendingFieldName(null);
+        setPendingFile(null);
     };
 
     const isCurrentValueEmpty = !formValues[currentField?.fieldName || ''];
@@ -745,9 +777,17 @@ function PublicPageContent() {
         }));
     };
 
-    const handleImageUpload = (fieldName: string, file: File) => {
-        const url = URL.createObjectURL(file);
-        handleInputChange(fieldName, url);
+    const handleImageUpload = async (fieldName: string, file: File) => {
+        try {
+            // Upload to storage for persistent URL
+            const result = await uploadToStorage(file, '/public-uploads/');
+            handleInputChange(fieldName, result.url);
+        } catch (err) {
+            console.error('Image upload failed:', err);
+            // Fallback to blob URL if upload fails (will show warning but still work locally)
+            const url = URL.createObjectURL(file);
+            handleInputChange(fieldName, url);
+        }
     };
 
     // Capture canvas function - optimized for speed and mobile
@@ -809,36 +849,62 @@ function PublicPageContent() {
         const baseDelay = isMobile ? 600 : 300;
         const initialDelay = isMobile ? 2000 : 1000; // Longer initial delay for canvas to fully render
 
-        // Wait for elements to update and canvas to render
-        let attempts = 0;
-        const maxAttempts = isMobile ? 40 : 25;
+        // Wait for canvas images to be ready before attempting capture
+        let readyAttempts = 0;
+        const maxReadyAttempts = 50; // Up to 15 seconds of waiting for images
 
-        const tryCapture = () => {
-            attempts++;
-            const image = captureCanvas();
+        const waitForReady = () => {
+            readyAttempts++;
+            const isReady = canvasRef.current?.isReady?.() ?? true;
+            console.log('[PublicPage] waitForReady attempt', readyAttempts, 'isReady:', isReady);
 
-            if (image) {
-                setGeneratedImage(image);
-                setIsGenerating(false);
-            } else if (attempts < maxAttempts) {
-                setTimeout(tryCapture, baseDelay);
+            if (isReady || readyAttempts >= maxReadyAttempts) {
+                // Canvas is ready, start capture attempts
+                console.log('[PublicPage] Starting capture, isReady:', isReady, 'attempts:', readyAttempts);
+                startCapture();
             } else {
-                console.error('Failed to capture canvas after max attempts');
-                setIsGenerating(false);
+                // Still loading images, wait and check again
+                setTimeout(waitForReady, 300);
             }
         };
 
-        // Initial delay to allow canvas to render with updated elements
-        setTimeout(async () => {
-            // Ensure fonts are loaded before capturing
-            if (typeof document !== 'undefined' && 'fonts' in document) {
-                try {
-                    await (document as any).fonts.ready;
-                } catch (e) {
-                    console.log('Font loading wait failed:', e);
+        const startCapture = () => {
+            // Wait for elements to update and canvas to render
+            let attempts = 0;
+            const maxAttempts = isMobile ? 40 : 25;
+
+            const tryCapture = () => {
+                attempts++;
+                const image = captureCanvas();
+
+                if (image) {
+                    setGeneratedImage(image);
+                    setIsGenerating(false);
+                } else if (attempts < maxAttempts) {
+                    setTimeout(tryCapture, baseDelay);
+                } else {
+                    console.error('Failed to capture canvas after max attempts');
+                    setIsGenerating(false);
                 }
-            }
-            tryCapture();
+            };
+
+            // Small delay to ensure final render
+            setTimeout(async () => {
+                // Ensure fonts are loaded before capturing
+                if (typeof document !== 'undefined' && 'fonts' in document) {
+                    try {
+                        await (document as any).fonts.ready;
+                    } catch (e) {
+                        console.log('Font loading wait failed:', e);
+                    }
+                }
+                tryCapture();
+            }, 500);
+        };
+
+        // Initial delay to allow canvas to render with updated elements
+        setTimeout(() => {
+            waitForReady();
         }, initialDelay);
     }, [captureCanvas]);
 

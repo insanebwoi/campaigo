@@ -5,6 +5,8 @@ import {
     onAuthStateChanged,
     User as FirebaseUser,
     signOut,
+    GoogleAuthProvider,
+    signInWithPopup
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
@@ -15,6 +17,7 @@ interface AuthContextType {
     loading: boolean;
     logout: () => Promise<void>;
     refreshUser: () => Promise<void>;
+    loginWithGoogle: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -22,6 +25,7 @@ const AuthContext = createContext<AuthContextType>({
     loading: true,
     logout: async () => { },
     refreshUser: async () => { },
+    loginWithGoogle: async () => { },
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -96,8 +100,36 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         }
     };
 
+    const loginWithGoogle = async () => {
+        const provider = new GoogleAuthProvider();
+        try {
+            const result = await signInWithPopup(auth, provider);
+            // fetchUserData is automatically called by onAuthStateChanged
+            // but we can ensure the document exists if they are new.
+            const userDocRef = doc(db, "users", result.user.uid);
+            const userDoc = await getDoc(userDocRef);
+
+            if (!userDoc.exists()) {
+                await setDoc(userDocRef, {
+                    email: result.user.email,
+                    displayName: result.user.displayName,
+                    photoURL: result.user.photoURL,
+                    createdAt: Date.now(),
+                    subscription: {
+                        plan: 'free',
+                        status: 'inactive',
+                        expiry: 0
+                    }
+                }, { merge: true });
+            }
+        } catch (error) {
+            console.error("Error signing in with Google:", error);
+            throw error;
+        }
+    };
+
     return (
-        <AuthContext.Provider value={{ user, loading, logout, refreshUser }}>
+        <AuthContext.Provider value={{ user, loading, logout, refreshUser, loginWithGoogle }}>
             {children}
         </AuthContext.Provider>
     );

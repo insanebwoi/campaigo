@@ -5,12 +5,15 @@ export const getCroppedImg = (
     borderRadius: number = 0
 ): Promise<Blob> => {
     const image = new Image();
-    const isBlob = imageSrc.startsWith('blob:');
 
-    image.src = imageSrc;
-    if (!isBlob) {
+    // Only set crossOrigin for remote URLs, NOT for blob: or data: URLs
+    // These local URLs don't need CORS and can fail if crossOrigin is set
+    const isLocalUrl = imageSrc.startsWith('blob:') || imageSrc.startsWith('data:');
+    if (!isLocalUrl) {
         image.crossOrigin = 'anonymous';
     }
+
+    image.src = imageSrc;
 
     return new Promise((resolve, reject) => {
         image.onload = () => {
