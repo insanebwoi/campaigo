@@ -10,9 +10,9 @@ import { uploadToStorage } from './storage';
 
 // Configuration
 export const IMAGE_CONFIG = {
-    MAX_FILE_SIZE: 2 * 1024 * 1024, // 2MB in bytes
-    MAX_DIMENSION: 1920,
-    COMPRESSION_QUALITY: 0.8,
+    MAX_FILE_SIZE: 100 * 1024, // 100KB target for Cloudinary
+    MAX_DIMENSION: 1200,
+    COMPRESSION_QUALITY: 0.7,
     ALLOWED_TYPES: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
 };
 
@@ -44,62 +44,88 @@ export const validateImage = (file: File): { valid: boolean; error?: { type: str
 };
 
 /**
- * Compresses an image
+ * Compresses an image to target size (default: 100KB)
+ * Iteratively reduces quality and dimensions until under target.
  */
-export const compressImage = async (file: File): Promise<File> => {
+export const compressImage = async (file: File, targetBytes: number = IMAGE_CONFIG.MAX_FILE_SIZE): Promise<File> => {
+    // Skip compression for non-image files (fonts, etc.)
+    if (!file.type.startsWith('image/')) return file;
+
+    // If already under target, just resize dimensions if needed
+    const img = await loadImage(file);
+    let { width, height } = { width: img.naturalWidth, height: img.naturalHeight };
+    const maxDim = IMAGE_CONFIG.MAX_DIMENSION;
+
+    if (width > maxDim || height > maxDim) {
+        const scale = maxDim / Math.max(width, height);
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+    }
+
+    // Try progressively lower quality levels
+    const qualities = [0.7, 0.5, 0.35, 0.2, 0.1];
+    let scaleFactor = 1;
+
+    for (const quality of qualities) {
+        const w = Math.round(width * scaleFactor);
+        const h = Math.round(height * scaleFactor);
+        const blob = await compressToBlob(img, w, h, quality);
+
+        if (blob && blob.size <= targetBytes) {
+            console.log(`✓ Compressed to ${(blob.size / 1024).toFixed(1)}KB (quality=${quality}, ${w}x${h})`);
+            return new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
+        }
+    }
+
+    // If still too large, also reduce dimensions
+    for (const dimScale of [0.75, 0.5, 0.35]) {
+        const w = Math.round(width * dimScale);
+        const h = Math.round(height * dimScale);
+        const blob = await compressToBlob(img, w, h, 0.15);
+
+        if (blob && blob.size <= targetBytes) {
+            console.log(`✓ Compressed to ${(blob.size / 1024).toFixed(1)}KB (scaled=${dimScale}, ${w}x${h})`);
+            return new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
+        }
+    }
+
+    // Final fallback: aggressive resize + minimum quality
+    const finalW = Math.min(width, 600);
+    const finalH = Math.round(finalW * (height / width));
+    const blob = await compressToBlob(img, finalW, finalH, 0.1);
+    if (blob) {
+        console.log(`✓ Final compress: ${(blob.size / 1024).toFixed(1)}KB (${finalW}x${finalH})`);
+        return new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
+    }
+
+    return file; // Give up, return original
+};
+
+/** Helper: load an image element from a File */
+const loadImage = (file: File): Promise<HTMLImageElement> => {
     return new Promise((resolve, reject) => {
         const img = new Image();
         const url = URL.createObjectURL(file);
-
-        img.onload = () => {
-            try {
-                let { width, height } = img;
-                const maxDim = IMAGE_CONFIG.MAX_DIMENSION;
-
-                if (width > maxDim || height > maxDim) {
-                    const scale = maxDim / Math.max(width, height);
-                    width = Math.round(width * scale);
-                    height = Math.round(height * scale);
-                }
-
-                const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = height;
-
-                const ctx = canvas.getContext('2d');
-                if (!ctx) {
-                    URL.revokeObjectURL(url);
-                    resolve(file); // Return original if can't compress
-                    return;
-                }
-
-                ctx.drawImage(img, 0, 0, width, height);
-
-                canvas.toBlob(
-                    (blob) => {
-                        URL.revokeObjectURL(url);
-                        if (!blob) {
-                            resolve(file);
-                            return;
-                        }
-                        const compressedFile = new File([blob], file.name, { type: 'image/jpeg' });
-                        resolve(compressedFile);
-                    },
-                    'image/jpeg',
-                    IMAGE_CONFIG.COMPRESSION_QUALITY
-                );
-            } catch (err) {
-                URL.revokeObjectURL(url);
-                resolve(file);
-            }
-        };
-
-        img.onerror = () => {
-            URL.revokeObjectURL(url);
-            resolve(file);
-        };
-
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load image')); };
         img.src = url;
+    });
+};
+
+/** Helper: compress via canvas and return a Blob */
+const compressToBlob = (img: HTMLImageElement, width: number, height: number, quality: number): Promise<Blob | null> => {
+    return new Promise((resolve) => {
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) { resolve(null); return; }
+            ctx.drawImage(img, 0, 0, width, height);
+            canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+        } catch {
+            resolve(null);
+        }
     });
 };
 

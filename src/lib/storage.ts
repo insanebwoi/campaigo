@@ -1,83 +1,79 @@
-const STORAGE_API_KEY = 'techno-storage-key-7b930b9a-ab71-497c-9c49-579e7a45b6cc';
-const STORAGE_BASE_URL = 'https://storage2.technotalim.com';
-const STORAGE_FOLDER = 'website-files/Campaigo/web/images';
+/**
+ * Storage Module — Direct Cloudinary Unsigned Upload
+ *
+ * Uses unsigned upload presets for direct client-to-Cloudinary uploads.
+ * No server route needed — the upload preset controls permissions.
+ */
 
-export const uploadImage = async (file: File, filename: string, onProgress?: (progress: number) => void): Promise<string> => {
-  const MAX_RETRIES = 5;
+const CLOUD_NAME = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || 'dad2eghen';
+const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || 'campaigo_uploads';
+const CLOUDINARY_FOLDER = 'campaigo';
+
+/**
+ * Upload a file directly to Cloudinary using unsigned upload preset.
+ * Returns the secure URL of the uploaded asset.
+ */
+export const uploadImage = async (
+  file: File,
+  filename: string,
+  onProgress?: (progress: number) => void
+): Promise<string> => {
+  const MAX_RETRIES = 3;
   let attempt = 0;
 
-  const performUpload = async () => {
+  const performUpload = async (): Promise<string> => {
     const formData = new FormData();
-    formData.append('file', file, filename);
-    formData.append('folder_name', STORAGE_FOLDER);
+    formData.append('file', file);
+    formData.append('upload_preset', UPLOAD_PRESET);
+    formData.append('folder', `${CLOUDINARY_FOLDER}/images`);
+    formData.append('public_id', filename.replace(/\.[^.]+$/, '')); // strip extension
 
-    // Note: fetch doesn't support upload progress natively in all environments easily without streams,
-    // but for compatibility and simplicity we'll stick to basic fetch for now. 
-    // If progress is critical, we'd keep XHR, but 429 handling is priority.
-
-    const response = await fetch(`${STORAGE_BASE_URL}/upload`, {
-      method: 'POST',
-      headers: {
-        'X-API-KEY': STORAGE_API_KEY,
-      },
-      body: formData
-    });
+    const response = await fetch(
+      `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`,
+      {
+        method: 'POST',
+        body: formData,
+      }
+    );
 
     if (!response.ok) {
+      const errorBody = await response.text();
+      console.error('Cloudinary upload error:', errorBody);
       const error: any = new Error(`Upload failed with status ${response.status}`);
       error.status = response.status;
-      error.retryAfter = response.headers.get('Retry-After');
-      error.responseBody = await response.text();
+      error.responseBody = errorBody;
       throw error;
     }
 
     const result = await response.json();
     if (result.error) {
-      throw new Error(result.error);
+      throw new Error(result.error.message || result.error);
     }
-    return result.url;
+
+    onProgress?.(100);
+    return result.secure_url;
   };
 
   while (attempt < MAX_RETRIES) {
     try {
       return await performUpload();
     } catch (err: any) {
-      const isRateLimit = err.status === 429 || (err.message && err.message.includes('429'));
-
-      if (isRateLimit) {
-        console.error('Storage API Rate Limit Details:', {
-          status: err.status,
-          retryAfter: err.retryAfter,
-          responseBody: err.responseBody,
-          attempt: attempt + 1,
-          maxRetries: MAX_RETRIES
-        });
-      }
+      const isRateLimit = err.status === 429;
 
       if (isRateLimit && attempt < MAX_RETRIES - 1) {
         attempt++;
-
-        let delay = 5000 * Math.pow(1.5, attempt - 1); // Start at 5s
-
-        if (err.retryAfter) {
-          const retrySeconds = parseInt(err.retryAfter, 10);
-          if (!isNaN(retrySeconds)) {
-            delay = retrySeconds * 1000;
-          }
-        }
-
-        // Add jitter
-        const jitter = Math.random() * 2000;
-        delay = Math.min(delay + jitter, 60000); // Cap at 60s
-
-        console.warn(`Upload rate limited (429). Retrying in ${Math.round(delay)}ms... (Attempt ${attempt}/${MAX_RETRIES})`);
-        await new Promise(resolve => setTimeout(resolve, delay));
+        const delay = 3000 * Math.pow(2, attempt - 1) + Math.random() * 1000;
+        console.warn(
+          `Upload rate limited. Retrying in ${Math.round(delay)}ms... (Attempt ${attempt}/${MAX_RETRIES})`
+        );
+        await new Promise((resolve) => setTimeout(resolve, delay));
         continue;
       }
 
-      // If we've exhausted retries on a 429, provide a helpful message
       if (isRateLimit) {
-        throw new Error('Storage service rate limit reached. Please wait a few minutes before uploading more images. Try reducing image size or waiting before the next upload.');
+        throw new Error(
+          'Upload rate limit reached. Please wait a moment before uploading more files.'
+        );
       }
 
       throw new Error('Image upload failed: ' + err.message);
@@ -87,35 +83,48 @@ export const uploadImage = async (file: File, filename: string, onProgress?: (pr
   throw new Error('Image upload failed after max retries');
 };
 
-export const deleteImage = async (key: string): Promise<void> => {
-  const formData = new FormData();
-  formData.append('key', key);
+/**
+ * Delete an image from Cloudinary.
+ * Note: Deletion requires signed requests - logged as warning only.
+ */
+export const deleteImage = async (publicIdOrUrl: string): Promise<void> => {
+  // Unsigned presets can't delete — just log
+  console.warn('Image deletion requires signed API access. Skipping delete for:', publicIdOrUrl);
+};
 
+/**
+ * Extract a Cloudinary public_id from a secure_url.
+ * Example: https://res.cloudinary.com/dad2eghen/image/upload/v123/campaigo/images/file.png
+ * Returns: campaigo/images/file
+ */
+const extractPublicIdFromUrl = (url: string): string | null => {
   try {
-    const response = await fetch(`${STORAGE_BASE_URL}/delete_file`, {
-      method: 'POST',
-      headers: {
-        'X-API-KEY': STORAGE_API_KEY,
-      },
-      body: formData,
-    });
-
-    const result = await response.json();
-    if (result.error) {
-      throw new Error(result.error);
-    }
-  } catch (err: any) {
-    console.warn('Failed to delete image:', err.message, key);
+    if (!url.includes('cloudinary.com')) return null;
+    const match = url.match(/\/upload\/v\d+\/(.+?)(?:\.\w+)?$/);
+    return match ? match[1] : null;
+  } catch {
+    return null;
   }
 };
 
+/**
+ * Extract a key/identifier from a URL.
+ * Works with both old technotalim URLs and new Cloudinary URLs.
+ */
 export const extractKeyFromUrl = (url: string): string | null => {
   try {
-    const containerPrefix = 'https://storage.technotalim.in/55d0f525f33f4a1db5c8f732a0f60fb0:technotalim-public-storage/';
-    if (!url.startsWith(containerPrefix)) {
-      return null;
+    if (url.includes('cloudinary.com')) {
+      return extractPublicIdFromUrl(url);
     }
-    return url.replace(containerPrefix, '');
+
+    // Legacy technotalim URLs
+    const containerPrefix =
+      'https://storage.technotalim.in/55d0f525f33f4a1db5c8f732a0f60fb0:technotalim-public-storage/';
+    if (url.startsWith(containerPrefix)) {
+      return url.replace(containerPrefix, '');
+    }
+
+    return null;
   } catch (err: any) {
     console.warn('Error extracting key from URL:', err.message);
     return null;
@@ -128,20 +137,73 @@ export interface UploadResult {
   path: string;
 }
 
-export const uploadToStorage = async (file: File | Blob, path: string): Promise<UploadResult> => {
+/**
+ * Upload a file to Cloudinary storage.
+ * Images are auto-compressed to <100KB before upload.
+ * This is the primary function used across the app.
+ */
+export const uploadToStorage = async (
+  file: File | Blob,
+  path: string
+): Promise<UploadResult> => {
   let fileToUpload: File;
   if (file instanceof File) {
     fileToUpload = file;
   } else {
-    fileToUpload = new File([file], "blob", { type: file.type });
+    fileToUpload = new File([file], 'blob', { type: file.type });
   }
 
-  // Create a unique filename based on the path to avoid collisions in the single folder
-  // Remove leading slashes and replace others with dashes
+  // Auto-compress images to <100KB before uploading
+  if (fileToUpload.type.startsWith('image/') && fileToUpload.size > 100 * 1024) {
+    try {
+      const { compressImage } = await import('./imageHandler');
+      console.log(`Compressing image: ${(fileToUpload.size / 1024).toFixed(1)}KB → target <100KB`);
+      fileToUpload = await compressImage(fileToUpload);
+      console.log(`After compression: ${(fileToUpload.size / 1024).toFixed(1)}KB`);
+    } catch (err) {
+      console.warn('Compression failed, uploading original:', err);
+    }
+  }
+
+  // Determine the Cloudinary sub-folder from the path
+  let folder = CLOUDINARY_FOLDER;
+  if (path.includes('templates')) folder = `${CLOUDINARY_FOLDER}/templates`;
+  else if (path.includes('fonts')) folder = `${CLOUDINARY_FOLDER}/fonts`;
+  else if (path.includes('stickers')) folder = `${CLOUDINARY_FOLDER}/stickers`;
+  else if (path.includes('public-uploads')) folder = `${CLOUDINARY_FOLDER}/public-uploads`;
+  else if (path.includes('images')) folder = `${CLOUDINARY_FOLDER}/images`;
+  else if (path.includes('campaign')) folder = `${CLOUDINARY_FOLDER}/campaigns`;
+  else folder = `${CLOUDINARY_FOLDER}/uploads`;
+
+  // Create a unique public_id
   const sanitizedPath = path.replace(/^\/+/, '').replace(/\//g, '-');
   const timestamp = Date.now();
-  const filename = `${sanitizedPath}-${timestamp}-${fileToUpload.name}`;
+  const publicId = `${sanitizedPath}-${timestamp}`;
 
-  const url = await uploadImage(fileToUpload, filename);
-  return { url, path: filename };
+  const formData = new FormData();
+  formData.append('file', fileToUpload);
+  formData.append('upload_preset', UPLOAD_PRESET);
+  formData.append('folder', folder);
+  formData.append('public_id', publicId);
+
+  const response = await fetch(
+    `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`,
+    {
+      method: 'POST',
+      body: formData,
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error('Cloudinary upload failed:', errorText);
+    throw new Error(`Upload failed: ${errorText}`);
+  }
+
+  const result = await response.json();
+  if (result.error) {
+    throw new Error(result.error.message || result.error);
+  }
+
+  return { url: result.secure_url, path: result.public_id || publicId };
 };

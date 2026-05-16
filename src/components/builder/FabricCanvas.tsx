@@ -609,23 +609,22 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                                 loadImageSecurely(el.src).then(imgElement => {
                                     const newImg = new fabric.FabricImage(imgElement);
 
-                                    // Get the target dimensions from the element or placeholder
-                                    // For circle placeholders, use radius * 2 for dimensions
+                                    // Get the target dimensions from the PLACEHOLDER object (already in pixels)
+                                    // Note: el.width/el.height are normalized (0-1), NOT pixels!
+                                    // The placeholder was created with correct pixel dimensions, so always use those.
                                     // @ts-ignore
                                     const isCircle = obj.radius !== undefined;
                                     let targetWidth, targetHeight;
 
-                                    if (el.width && el.height) {
-                                        targetWidth = el.width;
-                                        targetHeight = el.height;
-                                    } else if (isCircle) {
+                                    if (isCircle) {
                                         // @ts-ignore
-                                        targetWidth = obj.radius * 2;
+                                        targetWidth = (obj.radius || 75) * 2;
                                         // @ts-ignore
-                                        targetHeight = obj.radius * 2;
+                                        targetHeight = (obj.radius || 75) * 2;
                                     } else {
-                                        targetWidth = obj.width ? obj.width * (obj.scaleX || 1) : 100;
-                                        targetHeight = obj.height ? obj.height * (obj.scaleY || 1) : 100;
+                                        // Use the placeholder's actual pixel dimensions
+                                        targetWidth = obj.width ? obj.width * (obj.scaleX || 1) : 150;
+                                        targetHeight = obj.height ? obj.height * (obj.scaleY || 1) : 150;
                                     }
 
                                     // Calculate scale to fit new image into target dimensions
