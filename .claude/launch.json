@@ -1,0 +1,31 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "campaigo-prod",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "start",
+        "--",
+        "-p",
+        "3123"
+      ],
+      "port": 3123
+    },
+    {
+      "name": "campaigo-emulator",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "next",
+        "dev",
+        "-p",
+        "3124"
+      ],
+      "env": {
+        "NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST": "127.0.0.1:8085"
+      },
+      "port": 3124
+    }
+  ]
+}

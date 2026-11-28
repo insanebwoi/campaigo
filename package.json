@@ -7,9 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "export": "next export"
+    "export": "next export",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-campaigo 'node --test tests/firestore.rules.test.mjs'"
   },
   "dependencies": {
+    "@upstash/ratelimit": "^2.0.8",
+    "@upstash/redis": "^1.36.2",
     "clsx": "^2.1.1",
     "fabric": "^6.9.0",
     "firebase": "^12.6.0",
@@ -22,9 +25,11 @@
     "react-hot-toast": "^2.6.0",
     "react-image-crop": "^11.0.10",
     "recharts": "^3.5.1",
-    "tailwind-merge": "^3.4.0"
+    "tailwind-merge": "^3.4.0",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

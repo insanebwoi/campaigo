@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { db } from "@/lib/firebase";
-import { collection, getDocs, addDoc, deleteDoc, doc, query, where, orderBy } from "firebase/firestore";
+import { collection, getDocs, deleteDoc, doc, query, where, setDoc, updateDoc } from "firebase/firestore";
+import { generateApiKey, hashApiKey, apiKeyPreview } from "@/lib/apiKeys";
 import Header from "@/components/common/Header";
 import Footer from "@/components/common/Footer";
 import {
@@ -15,36 +16,41 @@ import {
     Copy,
     Check,
     Trash2,
-    Eye,
-    EyeOff,
     ArrowLeft,
     Code2,
     Clock,
     AlertCircle,
-    ExternalLink
+    ExternalLink,
+    Power
 } from "lucide-react";
 
-interface ApiKey {
-    id: string;
-    key: string;
+interface ApiKeyItem {
+    id: string; // SHA-256 of the key
     name: string;
+    preview: string;
+    active: boolean;
     createdAt: number;
-    lastUsed?: number;
     usageCount?: number;
 }
+
+const toMillis = (value: unknown): number => {
+    if (typeof value === "number") return value;
+    if (typeof value === "string") return Date.parse(value) || Date.now();
+    return Date.now();
+};
 
 export default function ApiManagementPage() {
     const { user, loading } = useAuth();
     const { isDark, theme } = useTheme();
     const router = useRouter();
 
-    const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+    const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [newKeyName, setNewKeyName] = useState("");
     const [createdKey, setCreatedKey] = useState<string | null>(null);
-    const [visibleKeys, setVisibleKeys] = useState<Set<string>>(new Set());
     const [copiedId, setCopiedId] = useState<string | null>(null);
+    const [isCreating, setIsCreating] = useState(false);
 
     useEffect(() => {
         if (!loading && !user) {
@@ -58,19 +64,56 @@ export default function ApiManagementPage() {
         }
     }, [user]);
 
+    /**
+     * Older keys were stored in plaintext under random document IDs.
+     * Move each one to api_keys/{sha256(key)} without the secret, then delete the original.
+     */
+    const migrateLegacyKey = async (legacyId: string, data: Record<string, any>): Promise<ApiKeyItem | null> => {
+        if (!user) return null;
+        if (data.active === false) {
+            await deleteDoc(doc(db, "api_keys", legacyId));
+            return null;
+        }
+        const id = await hashApiKey(data.key);
+        const record = {
+            userId: user.uid,
+            name: data.name || "API Key",
+            preview: apiKeyPreview(data.key),
+            active: true,
+            createdAt: toMillis(data.createdAt),
+            usageCount: data.usageCount || 0,
+        };
+        await setDoc(doc(db, "api_keys", id), record);
+        await deleteDoc(doc(db, "api_keys", legacyId));
+        return { id, ...record };
+    };
+
     const fetchApiKeys = async () => {
         if (!user) return;
         setIsLoading(true);
         try {
-            const keysQuery = query(
-                collection(db, "api_keys"),
-                where("userId", "==", user.uid)
-            );
-            const snapshot = await getDocs(keysQuery);
-            const keys: ApiKey[] = [];
-            snapshot.forEach((doc) => {
-                keys.push({ id: doc.id, ...doc.data() } as ApiKey);
-            });
+            const snapshot = await getDocs(query(collection(db, "api_keys"), where("userId", "==", user.uid)));
+            const keys: ApiKeyItem[] = [];
+            for (const keyDoc of snapshot.docs) {
+                const data = keyDoc.data();
+                if (typeof data.key === "string") {
+                    try {
+                        const migrated = await migrateLegacyKey(keyDoc.id, data);
+                        if (migrated) keys.push(migrated);
+                    } catch (error) {
+                        console.error("Error migrating API key:", error);
+                    }
+                    continue;
+                }
+                keys.push({
+                    id: keyDoc.id,
+                    name: data.name,
+                    preview: data.preview,
+                    active: data.active !== false,
+                    createdAt: toMillis(data.createdAt),
+                    usageCount: data.usageCount,
+                });
+            }
             // Sort client-side to avoid needing a composite index
             keys.sort((a, b) => b.createdAt - a.createdAt);
             setApiKeys(keys);
@@ -80,31 +123,28 @@ export default function ApiManagementPage() {
         setIsLoading(false);
     };
 
-    const generateApiKey = () => {
-        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-        let key = 'cpg_';
-        for (let i = 0; i < 32; i++) {
-            key += chars.charAt(Math.floor(Math.random() * chars.length));
-        }
-        return key;
-    };
-
     const createApiKey = async () => {
-        if (!user || !newKeyName.trim()) return;
+        if (!user || !newKeyName.trim() || isCreating) return;
+        setIsCreating(true);
         try {
             const key = generateApiKey();
-            const docRef = await addDoc(collection(db, "api_keys"), {
+            const id = await hashApiKey(key);
+            const record = {
                 userId: user.uid,
-                key,
                 name: newKeyName.trim(),
+                preview: apiKeyPreview(key),
+                active: true,
                 createdAt: Date.now(),
-                usageCount: 0
-            });
+                usageCount: 0,
+            };
+            await setDoc(doc(db, "api_keys", id), record);
             setCreatedKey(key);
-            setApiKeys([{ id: docRef.id, key, name: newKeyName.trim(), createdAt: Date.now() }, ...apiKeys]);
+            setApiKeys([{ id, ...record }, ...apiKeys]);
             setNewKeyName("");
         } catch (error) {
             console.error("Error creating API key:", error);
+        } finally {
+            setIsCreating(false);
         }
     };
 
@@ -118,24 +158,19 @@ export default function ApiManagementPage() {
         }
     };
 
-    const toggleKeyVisibility = (keyId: string) => {
-        const newVisible = new Set(visibleKeys);
-        if (newVisible.has(keyId)) {
-            newVisible.delete(keyId);
-        } else {
-            newVisible.add(keyId);
+    const toggleKeyActive = async (apiKey: ApiKeyItem) => {
+        try {
+            await updateDoc(doc(db, "api_keys", apiKey.id), { active: !apiKey.active });
+            setApiKeys(apiKeys.map(k => k.id === apiKey.id ? { ...k, active: !k.active } : k));
+        } catch (error) {
+            console.error("Error updating API key:", error);
         }
-        setVisibleKeys(newVisible);
     };
 
     const copyToClipboard = async (text: string, id: string) => {
         await navigator.clipboard.writeText(text);
         setCopiedId(id);
         setTimeout(() => setCopiedId(null), 2000);
-    };
-
-    const maskKey = (key: string) => {
-        return key.slice(0, 8) + '••••••••••••••••••••' + key.slice(-4);
     };
 
     if (loading || !user) {
@@ -236,29 +271,33 @@ export default function ApiManagementPage() {
                                                     </p>
                                                 </div>
                                             </div>
-                                            <button
-                                                onClick={() => deleteApiKey(apiKey.id)}
-                                                className={`p-2 rounded-lg ${isDark ? 'bg-red-500/10 text-red-400 hover:bg-red-500/20' : 'bg-red-50 text-red-600 hover:bg-red-100'} transition-colors`}
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    onClick={() => toggleKeyActive(apiKey)}
+                                                    title={apiKey.active ? "Deactivate key" : "Activate key"}
+                                                    className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${apiKey.active
+                                                        ? isDark ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                                        : isDark ? 'bg-white/5 text-gray-400 hover:bg-white/10' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'}`}
+                                                >
+                                                    <Power className="w-3.5 h-3.5" />
+                                                    {apiKey.active ? 'Active' : 'Inactive'}
+                                                </button>
+                                                <button
+                                                    onClick={() => deleteApiKey(apiKey.id)}
+                                                    title="Delete key"
+                                                    className={`p-2 rounded-lg ${isDark ? 'bg-red-500/10 text-red-400 hover:bg-red-500/20' : 'bg-red-50 text-red-600 hover:bg-red-100'} transition-colors`}
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            </div>
                                         </div>
                                         <div className={`flex items-center gap-2 p-3 rounded-lg ${isDark ? 'bg-black/30' : 'bg-gray-50'}`}>
                                             <code className={`flex-1 font-mono text-sm ${theme.textSecondary}`}>
-                                                {visibleKeys.has(apiKey.id) ? apiKey.key : maskKey(apiKey.key)}
+                                                {apiKey.preview}
                                             </code>
-                                            <button
-                                                onClick={() => toggleKeyVisibility(apiKey.id)}
-                                                className={`p-2 rounded ${theme.cardHover} ${theme.textSecondary}`}
-                                            >
-                                                {visibleKeys.has(apiKey.id) ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                                            </button>
-                                            <button
-                                                onClick={() => copyToClipboard(apiKey.key, apiKey.id)}
-                                                className={`p-2 rounded ${theme.cardHover} ${copiedId === apiKey.id ? 'text-emerald-500' : theme.textSecondary}`}
-                                            >
-                                                {copiedId === apiKey.id ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                                            </button>
+                                            <span className={`text-xs ${theme.textMuted}`}>
+                                                {apiKey.usageCount ? `${apiKey.usageCount} requests` : 'Full key shown only once, at creation'}
+                                            </span>
                                         </div>
                                     </div>
                                 ))}
@@ -332,7 +371,7 @@ export default function ApiManagementPage() {
                                     </button>
                                     <button
                                         onClick={createApiKey}
-                                        disabled={!newKeyName.trim()}
+                                        disabled={!newKeyName.trim() || isCreating}
                                         className={`flex-1 py-2.5 ${theme.button} ${theme.buttonHover} rounded-lg font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed`}
                                     >
                                         Create Key

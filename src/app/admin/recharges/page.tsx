@@ -5,7 +5,7 @@ import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { db } from "@/lib/firebase";
-import { collection, getDocs, query, orderBy, updateDoc, doc, getDoc, increment } from "firebase/firestore";
+import { collection, getDocs, query, orderBy, updateDoc, doc, increment, runTransaction } from "firebase/firestore";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import {
@@ -68,33 +68,29 @@ export default function AdminRecharges() {
         setProcessing(request.id);
 
         try {
-            // 1. Get the campaign document
-            const campaignRef = doc(db, "campaigns", request.campaignId);
-            const campaignSnap = await getDoc(campaignRef);
+            // Approve atomically and only once, so a double click can't add the downloads twice.
+            await runTransaction(db, async (tx) => {
+                const requestRef = doc(db, "rechargeRequests", request.id);
+                const campaignRef = doc(db, "campaigns", request.campaignId);
+                const [requestSnap, campaignSnap] = await Promise.all([tx.get(requestRef), tx.get(campaignRef)]);
 
-            if (!campaignSnap.exists()) {
-                toast.error("Campaign not found");
-                setProcessing(null);
-                return;
-            }
+                if (!requestSnap.exists()) throw new Error("Request no longer exists");
+                if (requestSnap.data().status === 'approved') throw new Error("Request is already approved");
+                if (!campaignSnap.exists()) throw new Error("Campaign not found");
 
-            // 2. Update campaign download limit
-            await updateDoc(campaignRef, {
-                downloadLimit: increment(request.downloads)
-            });
-
-            // 3. Update recharge request status
-            await updateDoc(doc(db, "rechargeRequests", request.id), {
-                status: 'approved',
-                approvedAt: new Date(),
-                approvedBy: user.email
+                tx.update(campaignRef, { downloadLimit: increment(requestSnap.data().downloads) });
+                tx.update(requestRef, {
+                    status: 'approved',
+                    approvedAt: new Date(),
+                    approvedBy: user.email
+                });
             });
 
             toast.success(`Added ${request.downloads} downloads to campaign!`);
             fetchRequests();
         } catch (error) {
             console.error("Error approving request:", error);
-            toast.error("Failed to approve request");
+            toast.error(error instanceof Error ? error.message : "Failed to approve request");
         } finally {
             setProcessing(null);
         }

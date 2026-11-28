@@ -67,6 +67,8 @@ export default function CampaignMetadataModal({ isOpen, onClose, onSave, initial
                 const q = query(
                     collection(db, "campaigns"),
                     where("customSlug", "==", customSlug),
+                    // Required by firestore.rules; private campaigns can't be opened by slug anyway.
+                    where("visibility", "in", ["public", "link"]),
                     limit(1)
                 );
                 const snapshot = await getDocs(q);

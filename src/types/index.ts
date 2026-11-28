@@ -39,9 +39,10 @@ export interface Campaign {
     views?: number; // Track how many times the public link was used
     downloads?: number; // Track how many times images were downloaded
     customSlug?: string;
-    plan?: 'free' | 'basic' | 'pro'; // Campaign plan type
-    downloadLimit?: number; // Max downloads allowed (200 for free)
-    expiresAt?: number; // Timestamp when campaign expires (1 month for free)
+    plan?: 'free' | 'basic' | 'pro' | 'enterprise'; // Campaign plan type
+    downloadLimit?: number | null; // Max downloads allowed (null = unlimited)
+    expiresAt?: number | null; // Timestamp when campaign expires (1 month for free)
+    creditId?: string; // proRequests doc consumed to create a paid campaign
 }
 
 export type ElementType = 'text' | 'number' | 'image' | 'sticker';

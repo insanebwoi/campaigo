@@ -156,7 +156,7 @@ export default function Dashboard() {
     };
 
     const handleCopyLink = (campaignId: string) => {
-        const url = `${window.location.origin}/c?id=${campaignId}`;
+        const url = `${window.location.origin}/c/${campaignId}`;
         navigator.clipboard.writeText(url);
         toast.success("Link copied to clipboard!");
         setActiveDropdown(null);
@@ -551,7 +551,7 @@ export default function Dashboard() {
                                                 </div>
                                             </div>
                                             <Link
-                                                href={`/c?id=${camp.id}`}
+                                                href={`/c/${camp.id}`}
                                                 target="_blank"
                                                 className={`p-2 ${theme.buttonSecondary} rounded-lg opacity-0 group-hover:opacity-100 transition-all`}
                                             >
@@ -899,7 +899,7 @@ export default function Dashboard() {
                                             <Edit className="w-4 h-4" />
                                         </Link>
                                         <Link
-                                            href={`/c?id=${camp.id}`}
+                                            href={`/c/${camp.id}`}
                                             target="_blank"
                                             className={`p-2.5 ${theme.bgTertiary} rounded-xl ${theme.textSecondary} hover:${theme.text} transition-all hover:scale-105`}
                                             title="View"
@@ -1000,7 +1000,7 @@ export default function Dashboard() {
                                         Edit
                                     </Link>
                                     <Link
-                                        href={`/c?id=${filteredCampaigns[selectedImage].id}`}
+                                        href={`/c/${filteredCampaigns[selectedImage].id}`}
                                         className="text-amber-400 hover:text-amber-300 transition-colors text-sm font-semibold flex items-center gap-1"
                                         target="_blank"
                                     >

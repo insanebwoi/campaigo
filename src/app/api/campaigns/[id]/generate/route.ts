@@ -1,136 +1,68 @@
+export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
-import { doc, getDoc, collection, query, where, getDocs } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { z } from 'zod';
+import { authorizeApiRequest, buildPrefilledUrl, createRateLimiter, errorResponse, loadCampaignForApi } from '@/lib/apiAuth';
 
-// Validate API key and get the associated user
-async function validateApiKey(apiKey: string): Promise<{ valid: boolean; userId?: string; error?: string }> {
-    if (!apiKey) {
-        return { valid: false, error: 'API key is required' };
-    }
+// 20 generations per minute per API key
+const ratelimit = createRateLimiter(20, '1 m');
 
-    try {
-        // Query api_keys collection to find the key
-        const apiKeysRef = collection(db, 'api_keys');
-        const q = query(apiKeysRef, where('key', '==', apiKey), where('active', '==', true));
-        const snapshot = await getDocs(q);
+const fieldValue = z.union([z.string(), z.number(), z.boolean()]);
 
-        if (snapshot.empty) {
-            return { valid: false, error: 'Invalid or inactive API key' };
-        }
+const generateSchema = z.object({
+    fields: z.record(z.string(), fieldValue).refine((data) => Object.keys(data).length > 0, {
+        message: 'Fields object cannot be empty',
+    }),
+});
 
-        const keyDoc = snapshot.docs[0];
-        const keyData = keyDoc.data();
-
-        return { valid: true, userId: keyData.userId };
-    } catch (error) {
-        console.error('Error validating API key:', error);
-        return { valid: false, error: 'Failed to validate API key' };
-    }
-}
-
-// POST /api/campaigns/[id]/generate - Generate image with provided field values
+// POST /api/campaigns/[id]/generate - Prepare a campaign with provided field values
 export async function POST(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const { id } = await params;
-        const apiKey = request.headers.get('x-api-key');
 
-        if (!apiKey) {
-            return NextResponse.json(
-                { error: 'API key is required in x-api-key header', code: 'MISSING_API_KEY' },
-                { status: 401 }
-            );
-        }
+        const auth = await authorizeApiRequest(request, ratelimit, 'gen');
+        if ('response' in auth) return auth.response;
 
-        // Validate API key
-        const validation = await validateApiKey(apiKey);
-        if (!validation.valid) {
-            return NextResponse.json(
-                { error: validation.error, code: 'INVALID_API_KEY' },
-                { status: 401 }
-            );
-        }
-
-        // Parse request body
-        let body;
+        let body: unknown;
         try {
             body = await request.json();
         } catch {
-            return NextResponse.json(
-                { error: 'Invalid JSON body', code: 'INVALID_BODY' },
-                { status: 400 }
-            );
+            return errorResponse(400, 'INVALID_BODY', 'Invalid JSON body');
         }
 
-        const { fields: fieldValues } = body;
-
-        if (!fieldValues || typeof fieldValues !== 'object') {
-            return NextResponse.json(
-                { error: 'Fields object is required', code: 'MISSING_FIELDS' },
-                { status: 400 }
-            );
+        const parsed = generateSchema.safeParse(body);
+        if (!parsed.success) {
+            return errorResponse(400, 'VALIDATION_ERROR', 'Invalid payload structure', { details: parsed.error.issues });
         }
+        const fieldValues = parsed.data.fields;
 
-        // Fetch campaign
-        const campaignRef = doc(db, 'campaigns', id);
-        const campaignSnap = await getDoc(campaignRef);
+        const loaded = await loadCampaignForApi(id, auth.userId);
+        if ('response' in loaded) return loaded.response;
+        const { campaign } = loaded;
 
-        if (!campaignSnap.exists()) {
-            return NextResponse.json(
-                { error: 'Campaign not found', code: 'NOT_FOUND' },
-                { status: 404 }
-            );
-        }
-
-        const campaign = campaignSnap.data();
-
-        // Check if campaign belongs to the API key owner or is public
-        if (campaign.visibility === 'private' && campaign.userId !== validation.userId) {
-            return NextResponse.json(
-                { error: 'Access denied to this campaign', code: 'ACCESS_DENIED' },
-                { status: 403 }
-            );
-        }
-
-        // Update elements with provided field values
-        const updatedElements = campaign.elements?.map((el: any) => {
+        // Apply provided field values to the campaign elements
+        const updatedElements = (campaign.elements as any[] | undefined)?.map((el) => {
             if (el.fieldName && fieldValues[el.fieldName] !== undefined) {
                 if (el.type === 'text' || el.type === 'number') {
                     return { ...el, value: String(fieldValues[el.fieldName]) };
                 } else if (el.type === 'image') {
-                    return { ...el, src: fieldValues[el.fieldName] };
+                    return { ...el, src: String(fieldValues[el.fieldName]) };
                 }
             }
             return el;
         }) || [];
 
-        // Generate public URL with pre-filled values
-        const baseUrl = request.nextUrl.origin;
-        const publicUrl = `${baseUrl}/c?id=${id}`;
+        const origin = request.nextUrl.origin;
 
-        // Create a data URL for the generate page with pre-filled values
-        const prefilledParams = new URLSearchParams();
-        prefilledParams.set('id', id);
-
-        // Encode field values for URL
-        Object.entries(fieldValues).forEach(([key, value]) => {
-            if (typeof value === 'string') {
-                prefilledParams.set(`field_${key}`, value);
-            }
-        });
-
-        const prefilledUrl = `${baseUrl}/c?${prefilledParams.toString()}`;
-
-        // Return the response with generation info
-        // Note: Server-side image generation would require a headless browser like Puppeteer
-        // For now, we return the pre-filled URL and campaign data for client-side rendering
+        // Note: server-side image rendering would need a headless browser.
+        // We return a prefilled viewer link plus the resolved elements for client-side rendering.
         return NextResponse.json({
             success: true,
             message: 'Campaign prepared with provided field values',
-            publicUrl,
-            prefilledUrl,
+            publicUrl: buildPrefilledUrl(origin, id, {}),
+            prefilledUrl: buildPrefilledUrl(origin, id, fieldValues),
             campaign: {
                 id,
                 name: campaign.name,
@@ -139,18 +71,14 @@ export async function POST(
                 canvasHeight: campaign.canvasHeight,
             },
             elements: updatedElements,
-            // Instructions for client-side generation
             instructions: {
-                option1: 'Use the prefilledUrl to open the campaign with pre-filled values in a browser',
+                option1: 'Open prefilledUrl in a browser to see the campaign with the values filled in',
                 option2: 'Use the elements array to render the campaign in your own canvas implementation',
-                option3: 'For automated image generation, consider using a headless browser to render the publicUrl and capture the result',
+                option3: 'For automated image generation, render prefilledUrl in a headless browser and capture it',
             },
         });
     } catch (error) {
         console.error('Error generating campaign:', error);
-        return NextResponse.json(
-            { error: 'Internal server error', code: 'INTERNAL_ERROR' },
-            { status: 500 }
-        );
+        return errorResponse(500, 'INTERNAL_ERROR', 'Internal server error');
     }
 }

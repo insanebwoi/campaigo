@@ -42,8 +42,9 @@ import { uploadToStorage } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { db } from "@/lib/firebase";
-import { collection, addDoc, getDocs, doc, getDoc, updateDoc, query, where } from "firebase/firestore";
+import { collection, getDocs, doc, getDoc, updateDoc, query, where, writeBatch } from "firebase/firestore";
 import { Campaign, CampaignElement, Template } from "@/types";
+import { CAMPAIGN_PLAN_LIMITS, CampaignPlan, creditPlan } from "@/lib/plans";
 import { FabricCanvasHandle } from "@/components/builder/FabricCanvas";
 import toast from "react-hot-toast";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -231,64 +232,46 @@ function BuilderContent() {
                 await updateDoc(doc(db, "campaigns", targetId), campaignData);
                 setSavedCampaignId(targetId);
             } else {
+                // Enterprise users always get unlimited campaigns; everyone else uses the chosen plan.
+                const plan: CampaignPlan = user.plan === 'enterprise' ? 'enterprise' : (planParam || 'free');
+                const limits = CAMPAIGN_PLAN_LIMITS[plan];
+
                 campaignData.createdAt = Date.now();
-
-                // Set plan info for new campaigns
-                const plan = planParam || 'free';
                 campaignData.plan = plan;
+                campaignData.downloads = 0;
+                campaignData.downloadLimit = limits.downloadLimit;
+                campaignData.expiresAt = limits.expiryDays
+                    ? Date.now() + limits.expiryDays * 24 * 60 * 60 * 1000
+                    : null;
 
-                if (plan === 'free') {
-                    // Free plan: 200 creations, 1 month expiry
-                    campaignData.downloadLimit = 200;
-                    campaignData.downloads = 0;
-                    campaignData.expiresAt = Date.now() + (30 * 24 * 60 * 60 * 1000); // 30 days
-                } else if (plan === 'basic') {
-                    // Basic plan: 400 creations, no expiry
-                    campaignData.downloadLimit = 400;
-                    campaignData.downloads = 0;
-                    campaignData.expiresAt = null; // No expiry
-                } else {
-                    // Pro plan: 800 creations, no expiry
-                    campaignData.downloadLimit = 800;
-                    campaignData.downloads = 0;
-                    campaignData.expiresAt = null; // No expiry
-                }
+                // Create the campaign and consume its credit in one atomic batch.
+                // firestore.rules rejects a paid campaign that doesn't consume a matching credit.
+                const docRef = doc(collection(db, "campaigns"));
+                const batch = writeBatch(db);
 
-                const docRef = await addDoc(collection(db, "campaigns"), campaignData);
-                setSavedCampaignId(docRef.id);
-
-                // If paid plan (basic or pro), mark one credit as used
                 if (plan === 'basic' || plan === 'pro') {
-                    try {
-                        // Find an unused approved credit for this user with matching plan
-                        const proRequestsQuery = query(
-                            collection(db, "proRequests"),
-                            where("userId", "==", user.uid),
-                            where("status", "==", "approved"),
-                            where("plan", "==", plan)
-                        );
-                        const proRequestsSnapshot = await getDocs(proRequestsQuery);
+                    const creditsSnapshot = await getDocs(query(
+                        collection(db, "proRequests"),
+                        where("userId", "==", user.uid),
+                        where("status", "==", "approved")
+                    ));
+                    const credit = creditsSnapshot.docs.find(
+                        (d) => !d.data().usedAt && creditPlan(d.data()) === plan
+                    );
 
-                        // Find the first unused credit
-                        let unusedCreditId: string | null = null;
-                        proRequestsSnapshot.forEach((docSnap) => {
-                            if (!unusedCreditId && !docSnap.data().usedAt) {
-                                unusedCreditId = docSnap.id;
-                            }
-                        });
-
-                        // Mark it as used
-                        if (unusedCreditId) {
-                            await updateDoc(doc(db, "proRequests", unusedCreditId), {
-                                usedAt: Date.now(),
-                                usedForCampaignId: docRef.id
-                            });
-                        }
-                    } catch (proError) {
-                        console.error("Error marking credit as used:", proError);
-                        // Don't fail the save, just log the error
+                    if (!credit) {
+                        toast.error(`You don't have an unused ${plan === 'pro' ? 'Pro' : 'Basic'} credit. Purchase one to create this campaign.`);
+                        router.push('/dashboard');
+                        return;
                     }
+
+                    campaignData.creditId = credit.id;
+                    batch.update(credit.ref, { usedAt: Date.now(), usedForCampaignId: docRef.id });
                 }
+
+                batch.set(docRef, campaignData);
+                await batch.commit();
+                setSavedCampaignId(docRef.id);
 
                 const newUrl = `/builder?campaignId=${docRef.id}`;
                 window.history.pushState({ ...window.history.state, as: newUrl, url: newUrl }, '', newUrl);

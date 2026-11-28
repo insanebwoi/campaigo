@@ -488,8 +488,13 @@ function PreviewModal({
 
     // Check if campaign is blocked
     const isExpired = !!(campaign.plan === 'free' && campaign.expiresAt && Date.now() > campaign.expiresAt);
-    const isDownloadLimitReached = !!((campaign.downloadLimit && (campaign.downloads || 0) >= campaign.downloadLimit));
-    const isBlocked = isExpired || isDownloadLimitReached;
+    // Downloads counted from this page since it loaded, so the shown count stays current
+    const [countedHere, setCountedHere] = useState(0);
+    const currentDownloads = (campaign.downloads || 0) + countedHere;
+    const isDownloadLimitReached = !!(campaign.downloadLimit && currentDownloads >= campaign.downloadLimit);
+    // Set when the server refuses to count a download (limit hit since the page loaded)
+    const [downloadBlocked, setDownloadBlocked] = useState(false);
+    const isBlocked = isExpired || isDownloadLimitReached || downloadBlocked;
 
     const handleDownload = async () => {
         if (isBlocked) {
@@ -497,6 +502,19 @@ function PreviewModal({
         }
 
         if (generatedImage) {
+            // Count the download first. firestore.rules refuses the increment once the
+            // limit is reached or a free campaign has expired, so this is the real gate.
+            try {
+                await updateDoc(doc(db, "campaigns", campaign.id), {
+                    downloads: increment(1)
+                });
+                setCountedHere(n => n + 1);
+            } catch (err) {
+                console.error("Download not allowed:", err);
+                setDownloadBlocked(true);
+                return;
+            }
+
             try {
                 // Convert data URL to blob for proper download (especially on mobile)
                 const response = await fetch(generatedImage);
@@ -515,11 +533,6 @@ function PreviewModal({
                     document.body.removeChild(link);
                     URL.revokeObjectURL(url);
                 }, 100);
-
-                // Increment download count (non-blocking)
-                updateDoc(doc(db, "campaigns", campaign.id), {
-                    downloads: increment(1)
-                }).catch(err => console.log("Could not increment downloads:", err));
             } catch (err) {
                 console.error('Download failed:', err);
                 // Fallback to direct link
@@ -621,7 +634,7 @@ function PreviewModal({
                                 <p className="text-red-500 font-semibold text-sm">
                                     {isExpired
                                         ? '⏰ This campaign has expired'
-                                        : `📊 Download limit reached (${campaign.downloads || 0}/${campaign.downloadLimit})`}
+                                        : `📊 Download limit reached (${campaign.downloadLimit}/${campaign.downloadLimit})`}
                                 </p>
                                 <p className={`text-xs ${theme.textMuted} mt-1`}>
                                     {isExpired
@@ -716,8 +729,13 @@ function PublicPageContent() {
                             .catch(err => console.log("Could not increment views:", err));
                     }
                 } else {
-                    // If not found by ID, try searching by customSlug
-                    const q = query(collection(db, "campaigns"), where("customSlug", "==", id));
+                    // If not found by ID, try searching by customSlug.
+                    // The visibility filter is required by firestore.rules for public queries.
+                    const q = query(
+                        collection(db, "campaigns"),
+                        where("customSlug", "==", id),
+                        where("visibility", "in", ["public", "link"])
+                    );
                     const querySnapshot = await getDocs(q);
 
                     if (!querySnapshot.empty) {
@@ -739,7 +757,9 @@ function PublicPageContent() {
                 }
             } catch (err) {
                 console.error("Error fetching campaign:", err);
-                setError("Failed to load campaign.");
+                // firestore.rules hides private campaigns from everyone but their owner
+                const code = (err as { code?: string })?.code;
+                setError(code === 'permission-denied' ? "This campaign is private." : "Failed to load campaign.");
             } finally {
                 setLoading(false);
             }
@@ -752,16 +772,31 @@ function PublicPageContent() {
 
     useEffect(() => {
         if (campaign) {
+            // Prefill from the URL: ?field_<name>=value (API/bulk links) or ?<name>=value (short form).
+            const prefillFor = (el: CampaignElement): string | null => {
+                if (!el.fieldName) return null;
+                const raw = searchParams.get(`field_${el.fieldName}`) ?? searchParams.get(el.fieldName);
+                if (raw === null) return null;
+                // Image fields only accept remote http(s) URLs.
+                if (el.type === 'image') return /^https?:\/\//i.test(raw) ? raw : null;
+                return raw;
+            };
+
             const initialValues: Record<string, string> = {};
-            campaign.elements.forEach(el => {
-                if (el.fieldName) {
+            const initialElements = campaign.elements.map(el => {
+                if (!el.fieldName) return el;
+                const prefill = prefillFor(el);
+                if (prefill === null) {
                     initialValues[el.fieldName] = el.value || el.src || '';
+                    return el;
                 }
+                initialValues[el.fieldName] = prefill;
+                return el.type === 'image' ? { ...el, src: prefill } : { ...el, value: prefill };
             });
             setFormValues(initialValues);
-            setElements(campaign.elements);
+            setElements(initialElements);
         }
-    }, [campaign]);
+    }, [campaign, searchParams]);
 
     const handleInputChange = (fieldName: string, value: string) => {
         setFormValues(prev => ({ ...prev, [fieldName]: value }));
