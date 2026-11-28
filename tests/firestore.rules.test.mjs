@@ -211,6 +211,11 @@ test('campaigns: slug lookup works only with the visibility filter', async () =>
     await assertFails(getDocs(query(collection(db, 'campaigns'), where('customSlug', '==', 'summer'))));
 });
 
+test('campaigns: sitemap can list public campaigns anonymously', async () => {
+    await assertSucceeds(getDocs(query(collection(anon(), 'campaigns'), where('visibility', '==', 'public'))));
+    await assertFails(getDocs(query(collection(anon(), 'campaigns'), where('visibility', '==', 'private'))));
+});
+
 test('campaigns: dashboard query of own campaigns works; listing others does not', async () => {
     await assertSucceeds(getDocs(query(collection(alice(), 'campaigns'), where('userId', '==', 'alice'))));
     await assertFails(getDocs(query(collection(bob(), 'campaigns'), where('userId', '==', 'alice'))));
