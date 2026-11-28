@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { db } from "@/lib/firebase";
 import { collection, query, where, getDocs } from "firebase/firestore";
+import { creditPlan } from "@/lib/plans";
 
 export default function SubscriptionGuard({ children }: { children: React.ReactNode }) {
     const { user, loading } = useAuth();
@@ -35,24 +36,23 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                 return;
             }
 
-            // Check 3: Free plan in URL params - allow access for new free campaigns
-            const planParam = searchParams.get('plan');
+            // Check 3: Editing an existing campaign (ownership is checked by the builder and firestore.rules)
+            const campaignId = searchParams.get('campaignId');
+            if (campaignId) {
+                setHasAccess(true);
+                setCheckingCredits(false);
+                return;
+            }
+
+            // Check 4: New free campaign (the builder defaults to free when no plan is given)
+            const planParam = searchParams.get('plan') || 'free';
             if (planParam === 'free') {
                 setHasAccess(true);
                 setCheckingCredits(false);
                 return;
             }
 
-            // Check 4: Editing an existing campaign (campaignId in URL)
-            const campaignId = searchParams.get('campaignId');
-            if (campaignId) {
-                // User is editing their existing campaign - allow access
-                setHasAccess(true);
-                setCheckingCredits(false);
-                return;
-            }
-
-            // Check 5: Has unused approved credits (basic or pro)
+            // Check 5: New paid campaign — needs an unused approved credit for that exact plan
             try {
                 const proRequestsQuery = query(
                     collection(db, "proRequests"),
@@ -63,7 +63,8 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
 
                 let hasUnusedCredits = false;
                 snapshot.forEach((doc) => {
-                    if (!doc.data().usedAt) {
+                    const data = doc.data();
+                    if (!data.usedAt && creditPlan(data) === planParam) {
                         hasUnusedCredits = true;
                     }
                 });

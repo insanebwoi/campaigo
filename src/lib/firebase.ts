@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
 import { getFunctions } from "firebase/functions";
 
 const firebaseConfig = {
@@ -17,5 +17,17 @@ const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
 const functions = getFunctions(app);
+
+// Local testing only: NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 npm run dev
+// points Firestore at the emulator (which runs firestore.rules). Never set this in production.
+const emulatorHost = process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST;
+// Track per Firestore instance: Next bundles pages and API routes separately, each with its own instance.
+const emulatorFlags = globalThis as { __campaigoEmulatorDbs?: WeakSet<object> };
+const connectedDbs = (emulatorFlags.__campaigoEmulatorDbs ??= new WeakSet());
+if (emulatorHost && !connectedDbs.has(db)) {
+  const [host, port] = emulatorHost.split(":");
+  connectFirestoreEmulator(db, host, Number(port));
+  connectedDbs.add(db);
+}
 
 export { app, auth, db, functions };

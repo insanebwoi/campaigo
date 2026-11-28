@@ -5,7 +5,8 @@ import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { db } from "@/lib/firebase";
-import { collection, getDocs, query, orderBy, updateDoc, doc, deleteDoc } from "firebase/firestore";
+import { collection, getDocs, query, orderBy, updateDoc, doc, deleteDoc, runTransaction } from "firebase/firestore";
+import { creditPlan, higherPlan } from "@/lib/plans";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import {
@@ -20,6 +21,7 @@ interface ProRequest {
     userName: string;
     transactionLast4: string;
     amount: number;
+    plan?: 'basic' | 'pro';
     status: 'pending' | 'approved' | 'rejected';
     createdAt: number;
     approvedAt?: number;
@@ -62,23 +64,31 @@ export default function ProApprovalsPage() {
         setProcessingId(request.id);
 
         try {
-            // Update the request status
-            await updateDoc(doc(db, "proRequests", request.id), {
-                status: 'approved',
-                approvedAt: Date.now(),
-                approvedBy: user.email
-            });
+            // Approve atomically and only once; never downgrade the user's plan
+            // (approving a Basic credit used to overwrite everyone to 'pro').
+            await runTransaction(db, async (tx) => {
+                const requestRef = doc(db, "proRequests", request.id);
+                const userRef = doc(db, "users", request.userId);
+                const [requestSnap, userSnap] = await Promise.all([tx.get(requestRef), tx.get(userRef)]);
 
-            // Update the user's plan
-            await updateDoc(doc(db, "users", request.userId), {
-                plan: 'pro'
+                if (!requestSnap.exists()) throw new Error("Request no longer exists");
+                if (requestSnap.data().status === 'approved') throw new Error("Request is already approved");
+
+                tx.update(requestRef, {
+                    status: 'approved',
+                    approvedAt: Date.now(),
+                    approvedBy: user.email
+                });
+
+                const nextPlan = higherPlan(userSnap.exists() ? userSnap.data().plan : undefined, creditPlan(requestSnap.data()));
+                tx.set(userRef, { plan: nextPlan }, { merge: true });
             });
 
             toast.success(`Approved request for ${request.userEmail}`);
             fetchRequests();
         } catch (error) {
             console.error("Error approving request:", error);
-            toast.error("Failed to approve request");
+            toast.error(error instanceof Error ? error.message : "Failed to approve request");
         } finally {
             setProcessingId(null);
         }

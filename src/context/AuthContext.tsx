@@ -11,6 +11,7 @@ import {
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { UserProfile, Subscription } from "@/types";
+import { ADMIN_EMAILS } from "@/lib/plans";
 
 interface AuthContextType {
     user: UserProfile | null;
@@ -41,11 +42,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
             let subscription: Subscription | undefined;
             let role: 'user' | 'admin' = 'user';
+            let plan: UserProfile['plan'];
 
             if (userDoc.exists()) {
                 const data = userDoc.data();
                 subscription = data.subscription;
                 role = data.role || 'user';
+                plan = data.plan;
             } else {
                 // Create user doc if it doesn't exist (e.g. first login)
                 // For admin, we might want to manually set this in DB, but for regular users:
@@ -55,9 +58,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 }, { merge: true });
             }
 
-            // Check if admin based on email (simple hardcoded check for safety + DB role)
-            const adminEmails = ["admin@campaigo.com", "ihsanmohammed320@gmail.com"];
-            if (firebaseUser.email && adminEmails.includes(firebaseUser.email)) {
+            // Bootstrap admins by email — only when the email is verified, matching firestore.rules.
+            // (Anyone can sign up with email/password using an address they don't own.)
+            if (firebaseUser.email && firebaseUser.emailVerified && ADMIN_EMAILS.includes(firebaseUser.email)) {
                 role = 'admin';
             }
 
@@ -68,6 +71,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 photoURL: firebaseUser.photoURL,
                 subscription,
                 role,
+                plan,
             });
         } catch (error) {
             console.error("Error fetching user data:", error);

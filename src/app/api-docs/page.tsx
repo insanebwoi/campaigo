@@ -254,7 +254,7 @@ export default function ApiDocsPage() {
                                     <h4 className={`font-semibold ${theme.text} mb-3`}>Response</h4>
                                     <CodeBlock isDark={isDark} language="json" code={`{
   "success": true,
-  "prefilledUrl": "https://cpg.io/c?id=abc&field_name=John...",
+  "prefilledUrl": "https://yoursite.com/c/abc?field_name=John...",
   "elements": [...]
 }`} />
                                 </div>
@@ -268,12 +268,12 @@ export default function ApiDocsPage() {
 
 payload = {"fields": {"name": "John", "photo": "https://..."}}
 headers = {"x-api-key": "your_key", "Content-Type": "application/json"}
-response = requests.post("https://cpg.io/api/campaigns/abc/generate", json=payload, headers=headers)
+response = requests.post("https://yoursite.com/api/campaigns/abc/generate", json=payload, headers=headers)
 print(response.json()['prefilledUrl'])`} />
                                     </div>
                                     <div>
                                         <p className="text-xs font-mono text-green-500 mb-2">Node.js (Fetch)</p>
-                                        <CodeBlock isDark={isDark} code={`const response = await fetch('https://cpg.io/api/campaigns/abc/generate', {
+                                        <CodeBlock isDark={isDark} code={`const response = await fetch('https://yoursite.com/api/campaigns/abc/generate', {
   method: 'POST',
   headers: { 'x-api-key': 'your_key', 'Content-Type': 'application/json' },
   body: JSON.stringify({ fields: { name: 'John' } })
@@ -313,39 +313,16 @@ const data = await response.json();`} />
                             </div>
                         </EndpointCard>
 
-                        {/* Create API Key */}
-                        <EndpointCard
-                            method="POST"
-                            endpoint="/api/keys"
-                            description="Create a new API key"
-                            isDark={isDark}
-                            theme={theme}
-                        >
-                            <div>
-                                <h4 className={`font-semibold ${theme.text} mb-3`}>Request Body</h4>
-                                <ParamTable isDark={isDark} theme={theme} params={[
-                                    { name: 'userId', type: 'string', required: true, description: 'Your user ID' },
-                                    { name: 'name', type: 'string', required: false, description: 'Name for the API key' }
-                                ]} />
-                            </div>
-                        </EndpointCard>
-
-                        {/* Delete API Key */}
-                        <EndpointCard
-                            method="DELETE"
-                            endpoint="/api/keys"
-                            description="Revoke an API key"
-                            isDark={isDark}
-                            theme={theme}
-                        >
-                            <div>
-                                <h4 className={`font-semibold ${theme.text} mb-3`}>Request Body</h4>
-                                <ParamTable isDark={isDark} theme={theme} params={[
-                                    { name: 'keyId', type: 'string', required: true, description: 'API key ID to revoke' },
-                                    { name: 'userId', type: 'string', required: true, description: 'Your user ID' }
-                                ]} />
-                            </div>
-                        </EndpointCard>
+                        {/* API Key Management */}
+                        <div className={`${theme.cardSolid} border ${theme.border} rounded-xl p-6`}>
+                            <h3 className={`font-semibold ${theme.text} mb-2`}>Managing API keys</h3>
+                            <p className={`text-sm ${theme.textSecondary}`}>
+                                Create, deactivate and delete keys from{' '}
+                                <Link href="/dashboard/api" className="text-blue-500 hover:underline">Dashboard → API Keys</Link>.
+                                Keys are stored only as a SHA-256 hash, so the full key is shown once, when you create it.
+                                Private campaigns can&apos;t be used through the API; set the campaign&apos;s visibility to &quot;link&quot; or &quot;public&quot;.
+                            </p>
+                        </div>
                     </div>
                 </div>
             </section>

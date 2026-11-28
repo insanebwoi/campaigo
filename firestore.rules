@@ -1,8 +1,257 @@
 rules_version = '2';
+
+// Campaigo Firestore security rules.
+//
+// The app talks to Firestore directly from the browser, so these rules are the
+// only thing standing between a user and the database. Plan limits, credits and
+// counters below mirror src/lib/plans.ts — keep the two in sync.
+//
+// Deploy with:  firebase deploy --only firestore:rules
+// Test with:    npm run test:rules
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if true;
+
+    // ---------- helpers ----------
+
+    function signedIn() {
+      return request.auth != null;
     }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function myUserPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    // Bootstrap admins: only trusted when the provider verified the email
+    // (Firebase email/password sign-up does NOT verify ownership by itself).
+    function isBootstrapAdmin() {
+      return request.auth.token.get('email', '') in ['admin@campaigo.com', 'ihsanmohammed320@gmail.com']
+        && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function isAdmin() {
+      return signedIn() && (
+        isBootstrapAdmin()
+        || (exists(myUserPath()) && get(myUserPath()).data.get('role', 'user') == 'admin')
+      );
+    }
+
+    function isEnterprise() {
+      return signedIn()
+        && exists(myUserPath())
+        && get(myUserPath()).data.get('plan', 'free') == 'enterprise';
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ---------- users ----------
+
+    function isFreeInactiveSubscription(sub) {
+      return sub.plan == 'free' && sub.status == 'inactive';
+    }
+
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+
+      allow create: if isAdmin() || (
+        isSelf(uid)
+        && !request.resource.data.keys().hasAny(['role', 'plan', 'usage'])
+        && (!('subscription' in request.resource.data)
+            || isFreeInactiveSubscription(request.resource.data.subscription))
+      );
+
+      // Users may edit their profile but never their role, plan or billing state.
+      allow update: if isAdmin() || (
+        isSelf(uid)
+        && !changedKeys().hasAny(['role', 'plan', 'usage'])
+        && (!changedKeys().hasAny(['subscription'])
+            || isFreeInactiveSubscription(request.resource.data.subscription))
+      );
+
+      allow delete: if isAdmin();
+
+      match /fonts/{fontId} {
+        allow read, write: if isSelf(uid);
+      }
+    }
+
+    // ---------- campaigns ----------
+
+    // A paid campaign must consume one approved, unused credit of the same plan
+    // in the same batched write (see consumeCredit below).
+    function creditOk(d, campaignId) {
+      let creditPath = /databases/$(database)/documents/proRequests/$(d.creditId);
+      let credit = get(creditPath).data;
+      return credit.userId == request.auth.uid
+        && credit.status == 'approved'
+        && credit.get('plan', 'pro') == d.plan
+        && credit.get('usedAt', null) == null
+        && getAfter(creditPath).data.get('usedForCampaignId', '') == campaignId;
+    }
+
+    function newCampaignPlanOk(campaignId) {
+      let d = request.resource.data;
+      let plan = d.get('plan', '');
+      let paidShape = d.get('expiresAt', null) == null && ('creditId' in d) && d.creditId is string;
+      return d.get('downloads', 0) == 0
+        && d.get('views', 0) == 0
+        && (
+          (plan == 'free'
+            && d.get('downloadLimit', 0) == 200
+            && d.get('expiresAt', null) is int
+            && d.expiresAt <= request.time.toMillis() + 31 * 24 * 60 * 60 * 1000)
+          || (plan == 'basic' && d.get('downloadLimit', 0) == 400 && paidShape && creditOk(d, campaignId))
+          || (plan == 'pro' && d.get('downloadLimit', 0) == 800 && paidShape && creditOk(d, campaignId))
+          || (plan == 'enterprise' && isEnterprise())
+          || isAdmin()
+        );
+    }
+
+    // Anyone (including anonymous visitors) may bump a single counter by exactly 1.
+    function counterBump(field) {
+      return changedKeys().hasOnly([field])
+        && request.resource.data[field] == resource.data.get(field, 0) + 1;
+    }
+
+    function downloadAllowed() {
+      let d = resource.data;
+      let limit = d.get('downloadLimit', null);
+      let expiresAt = d.get('expiresAt', null);
+      return (limit == null || d.get('downloads', 0) < limit)
+        && (d.get('plan', '') != 'free' || expiresAt == null || request.time.toMillis() < expiresAt);
+    }
+
+    match /campaigns/{campaignId} {
+      function isOwner() {
+        return signedIn() && resource.data.userId == request.auth.uid;
+      }
+
+      // resource == null lets the viewer probe an ID that turns out to be a slug.
+      allow get: if resource == null
+        || resource.data.get('visibility', 'link') != 'private'
+        || isOwner()
+        || isAdmin();
+
+      // Queries must either be scoped to the caller's own campaigns or filter
+      // visibility to public/link (the viewer's slug lookup does this).
+      allow list: if isOwner() || isAdmin() || resource.data.visibility in ['public', 'link'];
+
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && newCampaignPlanOk(campaignId);
+
+      allow update: if isAdmin()
+        || (isOwner()
+            && !changedKeys().hasAny(['userId', 'plan', 'downloadLimit', 'downloads', 'expiresAt',
+                                      'creditId', 'createdAt', 'views']))
+        || counterBump('views')
+        || (counterBump('downloads') && downloadAllowed());
+
+      allow delete: if isOwner() || isAdmin();
+    }
+
+    // ---------- plan credits (proRequests) ----------
+
+    function validPlanPayment(d) {
+      return (d.get('plan', '') == 'basic' && d.get('amount', 0) == 29)
+        || (d.get('plan', '') == 'pro' && d.get('amount', 0) == 99);
+    }
+
+    function consumeCredit(reqId) {
+      let campaignId = request.resource.data.get('usedForCampaignId', '');
+      let campaignPath = /databases/$(database)/documents/campaigns/$(campaignId);
+      return signedIn()
+        && resource.data.userId == request.auth.uid
+        && resource.data.status == 'approved'
+        && resource.data.get('usedAt', null) == null
+        && changedKeys().hasOnly(['usedAt', 'usedForCampaignId'])
+        && campaignId is string && campaignId != ''
+        && !exists(campaignPath)
+        && getAfter(campaignPath).data.get('creditId', '') == reqId
+        && getAfter(campaignPath).data.get('userId', '') == request.auth.uid;
+    }
+
+    match /proRequests/{reqId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && !request.resource.data.keys().hasAny(['usedAt', 'usedForCampaignId', 'approvedAt', 'approvedBy'])
+        && validPlanPayment(request.resource.data);
+
+      allow update: if isAdmin() || consumeCredit(reqId);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- download recharges ----------
+
+    function validRechargePack(d) {
+      let pack = d.get('plan', '');
+      let downloads = d.get('downloads', 0);
+      let amount = d.get('amount', 0);
+      return (pack == 'basic' && downloads == 200 && amount == 9)
+        || (pack == 'standard' && downloads == 500 && amount == 19)
+        || (pack == 'premium' && downloads == 2000 && amount == 49);
+    }
+
+    match /rechargeRequests/{reqId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && validRechargePack(request.resource.data)
+        && request.resource.data.campaignId is string
+        && get(/databases/$(database)/documents/campaigns/$(request.resource.data.campaignId)).data.userId == request.auth.uid;
+
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------- API keys ----------
+    // Document ID = SHA-256 hex of the secret key. The secret itself is never
+    // stored, and a single-doc read is only possible if you already hold the key.
+
+    match /api_keys/{keyId} {
+      allow get: if true;
+      allow list: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if signedIn()
+        && keyId.matches('^[a-f0-9]{64}$')
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.active == true
+        && !('key' in request.resource.data);
+
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && changedKeys().hasOnly(['active', 'name']);
+
+      allow delete: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    // ---------- admin-managed content ----------
+
+    match /gallery/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /templates/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /images/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Everything else is denied by default.
   }
 }
