@@ -1,0 +1,22 @@
+# Campaigo
+
+> Campaigo is a web platform for creating personalised campaign images. A creator designs a template once, marks text, number and photo areas as editable fields, and shares a single link. Each visitor fills in their own details (name, photo, etc.) and downloads a finished, branded image in seconds.
+
+Typical uses: event and conference "I'm attending" badges, election and awareness campaigns, festival greetings, team and student announcements, and any campaign where many people need their own version of the same graphic.
+
+## Product
+
+- [Home](https://campaigoo.vercel.app/): Overview of the campaign image builder
+- [Features](https://campaigoo.vercel.app/features): Editor, editable fields, shape cropping, share links, bulk links, API
+- [Pricing](https://campaigoo.vercel.app/subscription): Plans, starting free
+- [Sign up](https://campaigoo.vercel.app/auth/signup): Create a free account
+
+## Developers
+
+- [API documentation](https://campaigoo.vercel.app/api-docs): REST endpoints to read campaign fields, prefill values and generate personalised links in bulk (API key in the x-api-key header)
+
+## Company
+
+- [Contact](https://campaigoo.vercel.app/contact)
+- [Privacy policy](https://campaigoo.vercel.app/privacy)
+- [Terms of service](https://campaigoo.vercel.app/terms)
