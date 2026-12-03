@@ -22,7 +22,7 @@ export async function GET(
 
         // Extract fields from campaign elements, deduplicated by fieldName
         const fields = (campaign.elements as any[] | undefined)
-            ?.filter((el) => el.fieldName)
+            ?.filter((el) => el.fieldName && !el.hidden)
             .reduce((acc: any[], el) => {
                 if (!acc.find((f) => f.fieldName === el.fieldName)) {
                     acc.push({

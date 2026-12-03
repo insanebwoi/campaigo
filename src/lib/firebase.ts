@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
 import { getFunctions } from "firebase/functions";
 
@@ -28,6 +28,14 @@ if (emulatorHost && !connectedDbs.has(db)) {
   const [host, port] = emulatorHost.split(":");
   connectFirestoreEmulator(db, host, Number(port));
   connectedDbs.add(db);
+}
+
+// Local testing only: NEXT_PUBLIC_AUTH_EMULATOR_HOST=127.0.0.1:9199 uses the Auth emulator
+// so sign-up/sign-in can be tested with throwaway accounts.
+const authEmulatorHost = process.env.NEXT_PUBLIC_AUTH_EMULATOR_HOST;
+if (authEmulatorHost && !connectedDbs.has(auth)) {
+  connectAuthEmulator(auth, `http://${authEmulatorHost}`, { disableWarnings: true });
+  connectedDbs.add(auth);
 }
 
 export { app, auth, db, functions };

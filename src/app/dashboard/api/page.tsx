@@ -36,6 +36,10 @@ interface ApiKeyItem {
 const toMillis = (value: unknown): number => {
     if (typeof value === "number") return value;
     if (typeof value === "string") return Date.parse(value) || Date.now();
+    // Firestore Timestamp (e.g. serverTimestamp())
+    if (value && typeof (value as { toMillis?: unknown }).toMillis === "function") {
+        return (value as { toMillis: () => number }).toMillis();
+    }
     return Date.now();
 };
 

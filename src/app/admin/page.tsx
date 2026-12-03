@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -99,14 +100,24 @@ export default function AdminPage() {
 
             // Fetch campaigns count
             const campaignsSnapshot = await getDocs(collection(db, "campaigns"));
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const todayTimestamp = today.getTime();
             let totalDownloads = 0;
+            let campaignsToday = 0;
+            const activeUserIds = new Set<string>();
+            const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
             campaignsSnapshot.forEach((doc) => {
                 const data = doc.data();
                 totalDownloads += data.downloads || 0;
+                if (typeof data.createdAt === 'number' && data.createdAt >= todayTimestamp) campaignsToday++;
+                // "Active" = created or edited a campaign in the last 30 days
+                const touched = Math.max(Number(data.updatedAt) || 0, Number(data.createdAt) || 0);
+                if (touched >= thirtyDaysAgo && data.userId) activeUserIds.add(data.userId);
             });
 
-            // Fetch templates
-            const templatesSnapshot = await getDocs(collection(db, "templates"));
+            // Fetch templates (the builder and Gallery manager use the "gallery" collection)
+            const templatesSnapshot = await getDocs(collection(db, "gallery"));
             const templatesData: AdminTemplate[] = [];
             templatesSnapshot.forEach((doc) => {
                 templatesData.push({ id: doc.id, ...doc.data() } as AdminTemplate);
@@ -114,19 +125,15 @@ export default function AdminPage() {
             setTemplates(templatesData);
 
             // Calculate analytics
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const todayTimestamp = today.getTime();
-
             const newUsersToday = usersData.filter(u => u.createdAt >= todayTimestamp).length;
 
             setAnalytics({
                 totalUsers: usersData.length,
                 totalCampaigns: campaignsSnapshot.size,
                 totalDownloads,
-                activeUsers: Math.floor(usersData.length * 0.7), // Placeholder
+                activeUsers: activeUserIds.size,
                 newUsersToday,
-                campaignsToday: Math.floor(campaignsSnapshot.size * 0.1) // Placeholder
+                campaignsToday
             });
         } catch (error) {
             console.error("Error fetching admin data:", error);
@@ -154,7 +161,7 @@ export default function AdminPage() {
 
     const toggleTemplateActive = async (templateId: string, isActive: boolean) => {
         try {
-            await updateDoc(doc(db, "templates", templateId), { isActive: !isActive });
+            await updateDoc(doc(db, "gallery", templateId), { isActive: !isActive });
             setTemplates(templates.map(t => t.id === templateId ? { ...t, isActive: !isActive } : t));
         } catch (error) {
             console.error("Error toggling template:", error);
@@ -164,7 +171,7 @@ export default function AdminPage() {
     const deleteTemplate = async (templateId: string) => {
         if (!confirm("Are you sure you want to delete this template?")) return;
         try {
-            await deleteDoc(doc(db, "templates", templateId));
+            await deleteDoc(doc(db, "gallery", templateId));
             setTemplates(templates.filter(t => t.id !== templateId));
         } catch (error) {
             console.error("Error deleting template:", error);
@@ -276,7 +283,7 @@ export default function AdminPage() {
                                         Plan Distribution
                                     </h3>
                                     <div className="space-y-3">
-                                        {['free', 'pro', 'enterprise'].map((plan) => {
+                                        {['free', 'basic', 'pro', 'enterprise'].map((plan) => {
                                             const count = users.filter(u => (u.plan || 'free') === plan).length;
                                             const percentage = users.length > 0 ? Math.round((count / users.length) * 100) : 0;
                                             return (
@@ -414,6 +421,7 @@ export default function AdminPage() {
                                                             className={`px-3 py-1.5 rounded-lg text-sm ${theme.input} border ${theme.border}`}
                                                         >
                                                             <option value="free">Free</option>
+                                                            <option value="basic">Basic</option>
                                                             <option value="pro">Pro</option>
                                                             <option value="enterprise">Enterprise</option>
                                                         </select>
@@ -450,10 +458,10 @@ export default function AdminPage() {
                         <div className="space-y-4">
                             <div className="flex items-center justify-between">
                                 <p className={theme.textSecondary}>{templates.length} templates</p>
-                                <button className={`px-4 py-2 ${theme.button} ${theme.buttonHover} rounded-lg text-sm font-medium flex items-center gap-2`}>
+                                <Link href="/admin/gallery" className={`px-4 py-2 ${theme.button} ${theme.buttonHover} rounded-lg text-sm font-medium flex items-center gap-2`}>
                                     <LayoutTemplate className="w-4 h-4" />
                                     Add Template
-                                </button>
+                                </Link>
                             </div>
 
                             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -510,27 +518,23 @@ export default function AdminPage() {
                                             <span className={`font-semibold ${theme.text}`}>Free</span>
                                         </div>
                                         <p className={`text-2xl font-bold ${theme.text} mb-1`}>₹0</p>
-                                        <p className={`text-xs ${theme.textMuted} mb-3`}>/ month</p>
+                                        <p className={`text-xs ${theme.textMuted} mb-3`}>/ campaign</p>
                                         <div className={`space-y-1 text-xs ${theme.textSecondary}`}>
-                                            <p>• Campaign validity: 1 month</p>
+                                            <p>• Valid for 30 days</p>
                                             <p>• Up to 200 creations per campaign</p>
-                                            <p>• Standard export quality</p>
                                         </div>
                                     </div>
                                     <div className={`p-5 rounded-xl border border-amber-500/50 ${isDark ? 'bg-amber-500/5' : 'bg-amber-50'}`}>
                                         <div className="flex items-center gap-2 mb-3">
                                             <Zap className="w-5 h-5 text-amber-500" />
-                                            <span className={`font-semibold ${theme.text}`}>Pro</span>
-                                            <span className="px-2 py-0.5 text-[10px] bg-amber-500 text-white rounded-full font-bold">POPULAR</span>
+                                            <span className={`font-semibold ${theme.text}`}>Basic & Pro</span>
                                         </div>
-                                        <p className={`text-2xl font-bold ${theme.text} mb-1`}>₹29</p>
-                                        <p className={`text-xs ${theme.textMuted} mb-3`}>/ Campaign (one-time)</p>
+                                        <p className={`text-2xl font-bold ${theme.text} mb-1`}>₹29 / ₹99</p>
+                                        <p className={`text-xs ${theme.textMuted} mb-3`}>/ campaign (one-time)</p>
                                         <div className={`space-y-1 text-xs ${theme.textSecondary}`}>
-                                            <p>• No campaign expiry</p>
-                                            <p>• 500 creations FREE / month</p>
-                                            <p>• ₹0.01 per extra creation</p>
-                                            <p>• High-quality exports, no watermark</p>
-                                            <p>• API integration available</p>
+                                            <p>• Basic: 400 creations, no expiry</p>
+                                            <p>• Pro: 800 creations, no expiry, bulk CSV</p>
+                                            <p>• Top-ups: 200/₹9 · 500/₹19 · 2000/₹49</p>
                                         </div>
                                     </div>
                                     <div className={`p-5 rounded-xl border ${theme.border} ${theme.card}`}>
@@ -538,14 +542,11 @@ export default function AdminPage() {
                                             <Crown className="w-5 h-5 text-purple-500" />
                                             <span className={`font-semibold ${theme.text}`}>Enterprise</span>
                                         </div>
-                                        <p className={`text-xs ${theme.textMuted}`}>Starting at</p>
-                                        <p className={`text-2xl font-bold ${theme.text} mb-1`}>₹999</p>
-                                        <p className={`text-xs ${theme.textMuted} mb-3`}>/ month</p>
+                                        <p className={`text-2xl font-bold ${theme.text} mb-1`}>Custom</p>
+                                        <p className={`text-xs ${theme.textMuted} mb-3`}>set per user in the Users tab</p>
                                         <div className={`space-y-1 text-xs ${theme.textSecondary}`}>
-                                            <p>• Unlimited campaigns</p>
-                                            <p>• 10,000+ free creations / month</p>
-                                            <p>• Unlimited teams</p>
-                                            <p>• White-label options</p>
+                                            <p>• Unlimited creations, no expiry</p>
+                                            <p>• No credits needed to create campaigns</p>
                                         </div>
                                     </div>
                                 </div>

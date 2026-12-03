@@ -12,6 +12,7 @@ import ReactCrop, { type Crop as CropType, type PixelCrop, centerCrop, makeAspec
 import 'react-image-crop/dist/ReactCrop.css';
 import { getCroppedImg } from '@/lib/cropImage';
 import { uploadToStorage } from '@/lib/storage';
+import toast from 'react-hot-toast';
 import { useTheme } from '@/context/ThemeContext';
 import StandardModal from '@/components/common/StandardModal';
 import MinimalHeader from '@/components/common/MinimalHeader';
@@ -43,6 +44,7 @@ function ImageCropModal({
     const imgRef = useRef<HTMLImageElement>(null);
     const [crop, setCrop] = useState<CropType>();
     const [completedCrop, setCompletedCrop] = useState<PixelCrop>();
+    const [isSaving, setIsSaving] = useState(false);
 
     // Calculate fixed aspect ratio from element dimensions
     const getAspectRatio = (): number => {
@@ -94,10 +96,12 @@ function ImageCropModal({
     };
 
     const handleCropSave = async () => {
+        if (isSaving) return;
         if (!completedCrop || !imgRef.current) {
-            onCancel();
+            toast.error("The photo hasn't loaded yet. Please try again.");
             return;
         }
+        setIsSaving(true);
 
         const image = imgRef.current;
         const scaleX = image.naturalWidth / image.width;
@@ -120,7 +124,9 @@ function ImageCropModal({
             onCropComplete(result.url);
         } catch (err) {
             console.error('Crop failed:', err);
-            onCancel();
+            toast.error("Couldn't upload your photo. Check your connection and try again.");
+        } finally {
+            setIsSaving(false);
         }
     };
 
@@ -145,7 +151,7 @@ function ImageCropModal({
     return (
         <StandardModal
             isOpen={true}
-            onClose={onCancel}
+            onClose={() => { if (!isSaving) onCancel(); }}
             title="Crop Image"
         >
             <div className="space-y-6">
@@ -174,15 +180,17 @@ function ImageCropModal({
                 <div className="flex gap-3">
                     <button
                         onClick={onCancel}
-                        className={`flex-1 py-3.5 rounded-xl border ${theme.border} ${theme.buttonSecondary} ${theme.text} font-medium transition-colors`}
+                        disabled={isSaving}
+                        className={`flex-1 py-3.5 rounded-xl border ${theme.border} ${theme.buttonSecondary} ${theme.text} font-medium transition-colors disabled:opacity-50`}
                     >
                         Cancel
                     </button>
                     <button
                         onClick={handleCropSave}
-                        className={`flex-1 py-3.5 rounded-xl ${theme.button} ${theme.buttonHover} font-semibold transition-colors`}
+                        disabled={isSaving}
+                        className={`flex-1 py-3.5 rounded-xl ${theme.button} ${theme.buttonHover} font-semibold transition-colors disabled:opacity-60`}
                     >
-                        Apply Crop
+                        {isSaving ? 'Uploading…' : 'Apply Crop'}
                     </button>
                 </div>
             </div>
@@ -190,6 +198,17 @@ function ImageCropModal({
     );
 }
 
+
+// Campaigns with no editable fields skip the form and generate straight away
+function AutoStart({ onStart }: { onStart: () => void }) {
+    const started = useRef(false);
+    useEffect(() => {
+        if (started.current) return;
+        started.current = true;
+        onStart();
+    }, [onStart]);
+    return null;
+}
 
 // Step-by-step form modal component
 function StepFormModal({
@@ -199,7 +218,9 @@ function StepFormModal({
     onImageUpload,
     onComplete,
     campaignName,
-    campaignDescription
+    campaignDescription,
+    canvasWidth,
+    canvasHeight
 }: {
     fields: CampaignElement[];
     formValues: Record<string, string>;
@@ -208,6 +229,8 @@ function StepFormModal({
     onComplete: () => void;
     campaignName: string;
     campaignDescription?: string;
+    canvasWidth?: number;
+    canvasHeight?: number;
 }) {
     const [currentStep, setCurrentStep] = useState(0);
     const [isAnimating, setIsAnimating] = useState(false);
@@ -223,27 +246,34 @@ function StepFormModal({
     const isLastStep = currentStep === fields.length - 1;
     const progress = ((currentStep + 1) / fields.length) * 100;
 
+    // Ignore taps while a step transition is running, so a double tap can't skip a step
     const handleNext = () => {
+        if (isAnimating) return;
         if (isLastStep) {
             onComplete();
         } else {
             setIsAnimating(true);
             setTimeout(() => {
-                setCurrentStep(prev => prev + 1);
+                setCurrentStep(prev => Math.min(prev + 1, fields.length - 1));
                 setIsAnimating(false);
             }, 150);
         }
     };
 
     const handleBack = () => {
+        if (isAnimating) return;
         if (currentStep > 0) {
             setIsAnimating(true);
             setTimeout(() => {
-                setCurrentStep(prev => prev - 1);
+                setCurrentStep(prev => Math.max(prev - 1, 0));
                 setIsAnimating(false);
             }, 150);
         }
     };
+
+    // Saved element sizes are normalised (0–1); the crop ratio needs real pixel proportions
+    const toPx = (value: number | undefined, total: number | undefined) =>
+        value && value <= 1 && total ? value * total : value;
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files?.[0] && currentField?.fieldName) {
@@ -272,16 +302,8 @@ function StepFormModal({
         setPendingFile(null);
     };
 
-    const handleCropCancel = async () => {
-        // When crop is cancelled, upload the original file to storage
-        if (pendingFieldName && pendingFile) {
-            try {
-                const result = await uploadToStorage(pendingFile, '/public-uploads/');
-                onInputChange(pendingFieldName, result.url);
-            } catch (err) {
-                console.error('Upload failed on cancel:', err);
-            }
-        }
+    const handleCropCancel = () => {
+        // Cancel discards the photo (it used to upload and apply the uncropped original)
         // Clean up blob URL
         if (pendingImageSrc) {
             URL.revokeObjectURL(pendingImageSrc);
@@ -314,8 +336,8 @@ function StepFormModal({
                     onCancel={handleCropCancel}
                     cropShape={currentField?.cropShape || 'rectangle'}
                     borderRadius={currentField?.borderRadius || 0}
-                    elementWidth={currentField?.width}
-                    elementHeight={currentField?.height}
+                    elementWidth={toPx(currentField?.width, canvasWidth)}
+                    elementHeight={toPx(currentField?.height, canvasHeight)}
                 />
             )}
 
@@ -477,12 +499,14 @@ function PreviewModal({
     campaign,
     generatedImage,
     isGenerating,
-    onRestart
+    onRestart,
+    onRetry
 }: {
     campaign: Campaign;
     generatedImage: string | null;
     isGenerating: boolean;
     onRestart: () => void;
+    onRetry: () => void;
 }) {
     const [copied, setCopied] = useState(false);
 
@@ -496,81 +520,95 @@ function PreviewModal({
     const [downloadBlocked, setDownloadBlocked] = useState(false);
     const isBlocked = isExpired || isDownloadLimitReached || downloadBlocked;
 
-    const handleDownload = async () => {
-        if (isBlocked) {
-            return; // Don't allow download
+    // Count each generated image once, whether it's downloaded, shared or copied.
+    // firestore.rules refuse the increment past the limit or after expiry, so this is the real gate.
+    const countedImageRef = useRef<string | null>(null);
+    const [isCounting, setIsCounting] = useState(false);
+
+    const ensureCounted = async (): Promise<boolean> => {
+        if (!generatedImage || isBlocked) return false;
+        if (countedImageRef.current === generatedImage) return true;
+        if (isCounting) return false;
+        setIsCounting(true);
+        try {
+            await updateDoc(doc(db, "campaigns", campaign.id), { downloads: increment(1) });
+            countedImageRef.current = generatedImage;
+            setCountedHere(n => n + 1);
+            return true;
+        } catch (err) {
+            console.error("Download not allowed:", err);
+            setDownloadBlocked(true);
+            return false;
+        } finally {
+            setIsCounting(false);
         }
+    };
 
-        if (generatedImage) {
-            // Count the download first. firestore.rules refuses the increment once the
-            // limit is reached or a free campaign has expired, so this is the real gate.
-            try {
-                await updateDoc(doc(db, "campaigns", campaign.id), {
-                    downloads: increment(1)
-                });
-                setCountedHere(n => n + 1);
-            } catch (err) {
-                console.error("Download not allowed:", err);
-                setDownloadBlocked(true);
-                return;
-            }
+    const fileName = `${(campaign.name || 'campaign').replace(/[^a-z0-9-_ ]/gi, '').trim() || 'campaign'}-image.png`;
 
-            try {
-                // Convert data URL to blob for proper download (especially on mobile)
-                const response = await fetch(generatedImage);
-                const blob = await response.blob();
-                const url = URL.createObjectURL(blob);
-
-                const link = document.createElement('a');
-                link.download = `${campaign.name || 'campaign'}-image.png`;
-                link.href = url;
-                link.style.display = 'none';
-                document.body.appendChild(link);
-                link.click();
-
-                // Cleanup
-                setTimeout(() => {
-                    document.body.removeChild(link);
-                    URL.revokeObjectURL(url);
-                }, 100);
-            } catch (err) {
-                console.error('Download failed:', err);
-                // Fallback to direct link
-                const link = document.createElement('a');
-                link.download = `${campaign.name || 'campaign'}-image.png`;
-                link.href = generatedImage;
-                link.click();
-            }
+    const handleDownload = async () => {
+        if (!(await ensureCounted()) || !generatedImage) return;
+        try {
+            // Convert data URL to blob for proper download (especially on mobile)
+            const blob = await (await fetch(generatedImage)).blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.download = fileName;
+            link.href = url;
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            // Revoke late: iOS Safari reads the blob after the click returns
+            setTimeout(() => {
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+            }, 60_000);
+        } catch (err) {
+            console.error('Download failed:', err);
+            const link = document.createElement('a');
+            link.download = fileName;
+            link.href = generatedImage;
+            link.click();
         }
     };
 
     const handleShare = async () => {
-        if (generatedImage && navigator.share) {
-            try {
-                const blob = await fetch(generatedImage).then(r => r.blob());
-                const file = new File([blob], 'campaign-image.png', { type: 'image/png' });
-                await navigator.share({
-                    files: [file],
-                    title: campaign.name
-                });
-            } catch (err) {
+        if (!generatedImage) return;
+        try {
+            const blob = await (await fetch(generatedImage)).blob();
+            const file = new File([blob], fileName, { type: 'image/png' });
+            if (!navigator.canShare?.({ files: [file] })) {
+                toast("Sharing isn't supported in this browser, so we'll download the image instead.", { icon: 'ℹ️' });
+                await handleDownload();
+                return;
+            }
+            if (!(await ensureCounted())) return;
+            await navigator.share({ files: [file], title: campaign.name });
+        } catch (err) {
+            if ((err as Error)?.name !== 'AbortError') {
                 console.error('Share failed:', err);
+                toast.error("Couldn't share the image. Try downloading it instead.");
             }
         }
     };
 
     const handleCopy = async () => {
-        if (generatedImage) {
-            try {
-                const blob = await fetch(generatedImage).then(r => r.blob());
-                await navigator.clipboard.write([
-                    new ClipboardItem({ 'image/png': blob })
-                ]);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-            } catch (err) {
-                console.error('Copy failed:', err);
-            }
+        if (!generatedImage) return;
+        if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
+            toast.error("Copying images isn't supported in this browser. Use Download instead.");
+            return;
+        }
+        try {
+            if (!(await ensureCounted())) return;
+            // Pass a Promise so Safari keeps the user gesture while the blob is produced
+            await navigator.clipboard.write([
+                new ClipboardItem({ 'image/png': fetch(generatedImage).then(r => r.blob()) })
+            ]);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch (err) {
+            console.error('Copy failed:', err);
+            toast.error("Couldn't copy the image. Use Download instead.");
         }
     };
 
@@ -616,7 +654,7 @@ function PreviewModal({
                                 <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400 p-6 text-center">
                                     <p className="mb-4">We encountered a small hiccup generating your image.</p>
                                     <button
-                                        onClick={onRestart}
+                                        onClick={onRetry}
                                         className={`px-6 py-2 rounded-xl ${theme.button} font-bold shadow-lg`}
                                     >
                                         Try Again
@@ -647,7 +685,7 @@ function PreviewModal({
                         <div className="flex flex-col sm:flex-row gap-3">
                             <button
                                 onClick={handleDownload}
-                                disabled={isGenerating || !generatedImage || isBlocked}
+                                disabled={isGenerating || !generatedImage || isBlocked || isCounting}
                                 className={`flex-[2] py-5 rounded-2xl ${isBlocked ? 'bg-gray-300 dark:bg-gray-700 cursor-not-allowed' : `${theme.button} ${theme.buttonHover} hover:shadow-2xl hover:-translate-y-0.5 active:translate-y-0`} font-bold shadow-xl transition-all flex items-center justify-center gap-3 disabled:opacity-50`}
                             >
                                 <Download className="w-6 h-6" />
@@ -656,7 +694,7 @@ function PreviewModal({
                             <div className="flex gap-3 flex-1">
                                 <button
                                     onClick={handleShare}
-                                    disabled={isGenerating || !generatedImage}
+                                    disabled={isGenerating || !generatedImage || isBlocked || isCounting}
                                     className={`flex-1 py-5 rounded-2xl border-2 ${theme.border} ${theme.text} font-bold ${theme.buttonSecondary} ${theme.buttonSecondaryHover} transition-all flex items-center justify-center disabled:opacity-50`}
                                     title="Share"
                                 >
@@ -664,7 +702,7 @@ function PreviewModal({
                                 </button>
                                 <button
                                     onClick={handleCopy}
-                                    disabled={isGenerating || !generatedImage}
+                                    disabled={isGenerating || !generatedImage || isBlocked || isCounting}
                                     className={`flex-1 py-5 rounded-2xl border-2 transition-all disabled:opacity-50 flex items-center justify-center ${copied
                                         ? 'border-emerald-500 bg-emerald-500/10 text-emerald-500 shadow-lg shadow-emerald-500/10'
                                         : `${theme.border} ${theme.text} ${theme.buttonSecondary} ${theme.buttonSecondaryHover}`
@@ -677,7 +715,8 @@ function PreviewModal({
                         </div>
                         <button
                             onClick={onRestart}
-                            className={`w-full py-4 rounded-xl ${theme.textMuted} font-bold hover:${theme.text} transition-all flex items-center justify-center gap-2`}
+                            disabled={isGenerating}
+                            className={`w-full py-4 rounded-xl disabled:opacity-40 ${theme.textMuted} font-bold hover:${theme.text} transition-all flex items-center justify-center gap-2`}
                         >
                             <Sparkles className="w-4 h-4" />
                             Create Another One
@@ -770,33 +809,41 @@ function PublicPageContent() {
         }
     }, [id]);
 
+    // Initial form values + elements, including URL prefill. Used on load and on "Create Another".
+    const buildInitialState = useCallback((c: Campaign) => {
+        // Prefill from the URL: ?field_<name>=value (API/bulk links) or ?<name>=value (short form).
+        const prefillFor = (el: CampaignElement): string | null => {
+            if (!el.fieldName) return null;
+            const raw = searchParams.get(`field_${el.fieldName}`) ?? searchParams.get(el.fieldName);
+            if (raw === null) return null;
+            // Image fields only accept remote http(s) URLs.
+            if (el.type === 'image') return /^https?:\/\//i.test(raw) ? raw : null;
+            return raw;
+        };
+
+        const values: Record<string, string> = {};
+        const els = c.elements.map(el => {
+            if (!el.fieldName) return el;
+            const prefill = prefillFor(el);
+            if (prefill === null) {
+                // Image fields start empty: the creator's sample photo stays on the canvas
+                // unless the visitor uploads one, but isn't shown as if they had chosen it.
+                values[el.fieldName] = el.type === 'image' ? '' : (el.value || '');
+                return el;
+            }
+            values[el.fieldName] = prefill;
+            return el.type === 'image' ? { ...el, src: prefill } : { ...el, value: prefill };
+        });
+        return { values, els };
+    }, [searchParams]);
+
     useEffect(() => {
         if (campaign) {
-            // Prefill from the URL: ?field_<name>=value (API/bulk links) or ?<name>=value (short form).
-            const prefillFor = (el: CampaignElement): string | null => {
-                if (!el.fieldName) return null;
-                const raw = searchParams.get(`field_${el.fieldName}`) ?? searchParams.get(el.fieldName);
-                if (raw === null) return null;
-                // Image fields only accept remote http(s) URLs.
-                if (el.type === 'image') return /^https?:\/\//i.test(raw) ? raw : null;
-                return raw;
-            };
-
-            const initialValues: Record<string, string> = {};
-            const initialElements = campaign.elements.map(el => {
-                if (!el.fieldName) return el;
-                const prefill = prefillFor(el);
-                if (prefill === null) {
-                    initialValues[el.fieldName] = el.value || el.src || '';
-                    return el;
-                }
-                initialValues[el.fieldName] = prefill;
-                return el.type === 'image' ? { ...el, src: prefill } : { ...el, value: prefill };
-            });
-            setFormValues(initialValues);
-            setElements(initialElements);
+            const { values, els } = buildInitialState(campaign);
+            setFormValues(values);
+            setElements(els);
         }
-    }, [campaign, searchParams]);
+    }, [campaign, buildInitialState]);
 
     const handleInputChange = (fieldName: string, value: string) => {
         setFormValues(prev => ({ ...prev, [fieldName]: value }));
@@ -874,10 +921,16 @@ function PublicPageContent() {
         return null;
     }, []);
 
+    // Each generation gets an id; timers from an older run (e.g. after "Create Another") stop themselves
+    const generationRef = useRef(0);
+
     const handleFormComplete = useCallback(() => {
+        const generationId = ++generationRef.current;
+        const isStale = () => generationRef.current !== generationId;
         setShowForm(false);
         setShowPreview(true);
         setIsGenerating(true);
+        setGeneratedImage(null);
 
         // Longer delays for reliable canvas rendering on all devices
         const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 768;
@@ -889,6 +942,7 @@ function PublicPageContent() {
         const maxReadyAttempts = 50; // Up to 15 seconds of waiting for images
 
         const waitForReady = () => {
+            if (isStale()) return;
             readyAttempts++;
             const isReady = canvasRef.current?.isReady?.() ?? true;
             console.log('[PublicPage] waitForReady attempt', readyAttempts, 'isReady:', isReady);
@@ -909,6 +963,7 @@ function PublicPageContent() {
             const maxAttempts = isMobile ? 40 : 25;
 
             const tryCapture = () => {
+                if (isStale()) return;
                 attempts++;
                 const image = captureCanvas();
 
@@ -944,16 +999,13 @@ function PublicPageContent() {
     }, [captureCanvas]);
 
     const handleRestart = () => {
+        generationRef.current++; // cancel any capture still running
         if (campaign) {
-            const initialValues: Record<string, string> = {};
-            campaign.elements.forEach(el => {
-                if (el.fieldName) {
-                    initialValues[el.fieldName] = el.value || el.src || '';
-                }
-            });
-            setFormValues(initialValues);
-            setElements(campaign.elements);
+            const { values, els } = buildInitialState(campaign);
+            setFormValues(values);
+            setElements(els);
         }
+        setIsGenerating(false);
         setGeneratedImage(null);
         setShowPreview(false);
         setShowForm(true);
@@ -1001,12 +1053,16 @@ function PublicPageContent() {
 
     if (!campaign) return null;
 
-    const fields = campaign.elements.filter(el => el.fieldName).reduce((acc, el) => {
+    const fields = campaign.elements.filter(el => el.fieldName && !el.hidden).reduce((acc, el) => {
         if (!acc.find(f => f.fieldName === el.fieldName)) {
             acc.push(el);
         }
         return acc;
     }, [] as CampaignElement[]);
+
+    // Tell visitors up front, instead of after they've filled in the whole form
+    const isExpired = campaign.plan === 'free' && !!campaign.expiresAt && Date.now() > campaign.expiresAt;
+    const isLimitReached = !!campaign.downloadLimit && (campaign.downloads || 0) >= campaign.downloadLimit;
 
     return (
         <div className={`min-h-screen ${theme.bg} flex flex-col`}>
@@ -1049,7 +1105,21 @@ function PublicPageContent() {
                         generatedImage={generatedImage}
                         isGenerating={isGenerating}
                         onRestart={handleRestart}
+                        onRetry={handleFormComplete}
                     />
+                ) : (isExpired || isLimitReached) ? (
+                    <div className="flex-1 flex items-center justify-center p-4">
+                        <div className={`${theme.cardSolid} rounded-3xl shadow-xl p-10 text-center max-w-md border ${theme.border}`}>
+                            <h2 className={`text-2xl font-bold ${theme.text} mb-3`}>{campaign.name || 'Campaign'}</h2>
+                            <p className={theme.textMuted}>
+                                {isExpired
+                                    ? 'This campaign has expired and is no longer accepting new images.'
+                                    : 'This campaign has reached its download limit. Please check back later.'}
+                            </p>
+                        </div>
+                    </div>
+                ) : fields.length === 0 ? (
+                    <AutoStart onStart={handleFormComplete} />
                 ) : (
                     <StepFormModal
                         fields={fields}
@@ -1059,6 +1129,8 @@ function PublicPageContent() {
                         onComplete={handleFormComplete}
                         campaignName={campaign.name || 'Campaign'}
                         campaignDescription={campaign.description}
+                        canvasWidth={Number(campaign.canvasWidth) || undefined}
+                        canvasHeight={Number(campaign.canvasHeight) || undefined}
                     />
                 )}
             </main>

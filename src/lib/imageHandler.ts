@@ -48,8 +48,14 @@ export const validateImage = (file: File): { valid: boolean; error?: { type: str
  * Iteratively reduces quality and dimensions until under target.
  */
 export const compressImage = async (file: File, targetBytes: number = IMAGE_CONFIG.MAX_FILE_SIZE): Promise<File> => {
-    // Skip compression for non-image files (fonts, etc.)
-    if (!file.type.startsWith('image/')) return file;
+    // Skip compression for non-image files (fonts, etc.) and animated/vector formats
+    if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml') return file;
+
+    // PNG/WebP may be transparent (e.g. circle/star crops). JPEG has no alpha and turns
+    // transparent areas black, so keep transparency by encoding to WebP instead.
+    const keepAlpha = file.type === 'image/png' || file.type === 'image/webp';
+    const outType = keepAlpha ? 'image/webp' : 'image/jpeg';
+    const outName = file.name.replace(/\.[^.]+$/, keepAlpha ? '.webp' : '.jpg');
 
     // If already under target, just resize dimensions if needed
     const img = await loadImage(file);
@@ -69,11 +75,11 @@ export const compressImage = async (file: File, targetBytes: number = IMAGE_CONF
     for (const quality of qualities) {
         const w = Math.round(width * scaleFactor);
         const h = Math.round(height * scaleFactor);
-        const blob = await compressToBlob(img, w, h, quality);
+        const blob = await compressToBlob(img, w, h, quality, outType);
 
         if (blob && blob.size <= targetBytes) {
             console.log(`✓ Compressed to ${(blob.size / 1024).toFixed(1)}KB (quality=${quality}, ${w}x${h})`);
-            return new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
+            return new File([blob], outName, { type: blob.type || outType });
         }
     }
 
@@ -81,21 +87,21 @@ export const compressImage = async (file: File, targetBytes: number = IMAGE_CONF
     for (const dimScale of [0.75, 0.5, 0.35]) {
         const w = Math.round(width * dimScale);
         const h = Math.round(height * dimScale);
-        const blob = await compressToBlob(img, w, h, 0.15);
+        const blob = await compressToBlob(img, w, h, 0.15, outType);
 
         if (blob && blob.size <= targetBytes) {
             console.log(`✓ Compressed to ${(blob.size / 1024).toFixed(1)}KB (scaled=${dimScale}, ${w}x${h})`);
-            return new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
+            return new File([blob], outName, { type: blob.type || outType });
         }
     }
 
     // Final fallback: aggressive resize + minimum quality
     const finalW = Math.min(width, 600);
     const finalH = Math.round(finalW * (height / width));
-    const blob = await compressToBlob(img, finalW, finalH, 0.1);
+    const blob = await compressToBlob(img, finalW, finalH, 0.1, outType);
     if (blob) {
         console.log(`✓ Final compress: ${(blob.size / 1024).toFixed(1)}KB (${finalW}x${finalH})`);
-        return new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
+        return new File([blob], outName, { type: blob.type || outType });
     }
 
     return file; // Give up, return original
@@ -113,7 +119,7 @@ const loadImage = (file: File): Promise<HTMLImageElement> => {
 };
 
 /** Helper: compress via canvas and return a Blob */
-const compressToBlob = (img: HTMLImageElement, width: number, height: number, quality: number): Promise<Blob | null> => {
+const compressToBlob = (img: HTMLImageElement, width: number, height: number, quality: number, type: string = 'image/jpeg'): Promise<Blob | null> => {
     return new Promise((resolve) => {
         try {
             const canvas = document.createElement('canvas');
@@ -122,7 +128,7 @@ const compressToBlob = (img: HTMLImageElement, width: number, height: number, qu
             const ctx = canvas.getContext('2d');
             if (!ctx) { resolve(null); return; }
             ctx.drawImage(img, 0, 0, width, height);
-            canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+            canvas.toBlob((blob) => resolve(blob), type, quality);
         } catch {
             resolve(null);
         }

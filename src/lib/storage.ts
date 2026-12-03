@@ -153,12 +153,14 @@ export const uploadToStorage = async (
     fileToUpload = new File([file], 'blob', { type: file.type });
   }
 
-  // Auto-compress images to <100KB before uploading
-  if (fileToUpload.type.startsWith('image/') && fileToUpload.size > 100 * 1024) {
+  // Auto-compress images before uploading. Visitor photos end up in the final printed/shared
+  // image, so they get a larger budget than editor assets.
+  const targetBytes = path.includes('public-uploads') ? 500 * 1024 : 100 * 1024;
+  if (fileToUpload.type.startsWith('image/') && fileToUpload.size > targetBytes) {
     try {
       const { compressImage } = await import('./imageHandler');
-      console.log(`Compressing image: ${(fileToUpload.size / 1024).toFixed(1)}KB → target <100KB`);
-      fileToUpload = await compressImage(fileToUpload);
+      console.log(`Compressing image: ${(fileToUpload.size / 1024).toFixed(1)}KB → target <${targetBytes / 1024}KB`);
+      fileToUpload = await compressImage(fileToUpload, targetBytes);
       console.log(`After compression: ${(fileToUpload.size / 1024).toFixed(1)}KB`);
     } catch (err) {
       console.warn('Compression failed, uploading original:', err);

@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import { collection, getDocs, query, where, orderBy, deleteDoc, doc } from "firebase/firestore";
 import { Campaign } from "@/types";
 import Link from "next/link";
@@ -107,6 +107,15 @@ export default function Dashboard() {
     useEffect(() => {
         fetchCampaigns();
         fetchProCredits();
+        // Pick up credits/limits an admin approved while this tab was open
+        const onFocus = () => {
+            // This listener outlives a logout; don't query as a signed-out user
+            if (!auth.currentUser) return;
+            fetchCampaigns();
+            fetchProCredits();
+        };
+        window.addEventListener('focus', onFocus);
+        return () => window.removeEventListener('focus', onFocus);
     }, [user]);
 
     // Handle opening setup modal with plan
@@ -817,7 +826,7 @@ export default function Dashboard() {
                                             )}
 
                                             {/* Recharge Downloads - Show when at or near limit */}
-                                            {camp.downloadLimit && (camp.downloads || 0) >= (camp.downloadLimit * 0.8) && (
+                                            {!!camp.downloadLimit && !(camp.plan === 'free' && camp.expiresAt && Date.now() > camp.expiresAt) && (camp.downloads || 0) >= (camp.downloadLimit * 0.8) && (
                                                 <button
                                                     onClick={(e) => {
                                                         e.stopPropagation();
@@ -914,7 +923,7 @@ export default function Dashboard() {
                                             <Copy className="w-4 h-4" />
                                         </button>
                                         {/* Recharge button for list view */}
-                                        {camp.downloadLimit && (camp.downloads || 0) >= (camp.downloadLimit * 0.8) && (
+                                        {!!camp.downloadLimit && !(camp.plan === 'free' && camp.expiresAt && Date.now() > camp.expiresAt) && (camp.downloads || 0) >= (camp.downloadLimit * 0.8) && (
                                             <button
                                                 onClick={() => {
                                                     setSelectedCampaignForRecharge(camp);

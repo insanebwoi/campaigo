@@ -42,7 +42,7 @@ import { uploadToStorage } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { db } from "@/lib/firebase";
-import { collection, getDocs, doc, getDoc, updateDoc, query, where, writeBatch } from "firebase/firestore";
+import { collection, getDocs, doc, getDoc, updateDoc, query, where, writeBatch, deleteField } from "firebase/firestore";
 import { Campaign, CampaignElement, Template } from "@/types";
 import { CAMPAIGN_PLAN_LIMITS, CampaignPlan, creditPlan } from "@/lib/plans";
 import { FabricCanvasHandle } from "@/components/builder/FabricCanvas";
@@ -98,7 +98,9 @@ function BuilderContent() {
                 const querySnapshot = await getDocs(collection(db, "gallery"));
                 const temps: Template[] = [];
                 querySnapshot.forEach((doc) => {
-                    temps.push({ id: doc.id, ...doc.data() } as Template);
+                    const template = { id: doc.id, ...doc.data() } as Template;
+                    // Templates an admin switched off are hidden from creators
+                    if (template.isActive !== false) temps.push(template);
                 });
                 setTemplates(temps);
             } catch (error) {
@@ -132,10 +134,10 @@ function BuilderContent() {
                     setBaseImage(data.baseImageUrl);
                     setInitialElements(data.elements || []);
                     setExistingMetadata({
-                        name: data.name,
-                        description: data.description,
-                        tags: data.tags,
-                        visibility: data.visibility,
+                        name: data.name || '',
+                        description: data.description || '',
+                        tags: data.tags || [],
+                        visibility: data.visibility || 'link',
                         customSlug: data.customSlug
                     });
                 } else {
@@ -175,22 +177,30 @@ function BuilderContent() {
         }
     };
 
+    // Refs mirror state so callbacks the canvas holds on to (auto-save timers) never see stale values.
+    const existingMetadataRef = useRef(existingMetadata);
+    existingMetadataRef.current = existingMetadata;
+    const savedCampaignIdRef = useRef(savedCampaignId);
+    savedCampaignIdRef.current = savedCampaignId;
+
     const handleSaveRequest = (elements: CampaignElement[], width: number, height: number, previewUrl?: string, silent?: boolean) => {
-        setPendingSaveData({ elements, width, height });
+        const data = { elements, width, height };
+        setPendingSaveData(data);
         if (previewUrl) setPreviewUrl(previewUrl);
 
         // If it's a silent auto-save, we don't open the modal
-        const targetId = campaignId || savedCampaignId;
+        const targetId = campaignId || savedCampaignIdRef.current;
         if (silent && targetId) {
-            // Direct save to firebase without showing modal
-            handleFinalSave(existingMetadata as any, true);
+            // Save the data we were just given — pendingSaveData state isn't updated until the next render.
+            handleFinalSave(existingMetadataRef.current as any, true, data);
         } else if (!silent) {
             setIsMetadataModalOpen(true);
         }
     };
 
     const handleSettingsRequest = () => {
-        setIsMetadataModalOpen(true);
+        // Capture the current design first so "Save Changes" always has data to save
+        fabricCanvasRef.current?.save(false);
     };
 
     const handleShareRequest = () => {
@@ -198,35 +208,45 @@ function BuilderContent() {
             // If campaign is not saved yet, trigger a standard save to get metadata first
             fabricCanvasRef.current?.save(false);
         } else {
-            // Already saved, FabricCanvas handleShareExport already did a silent save
+            // Save the latest edits and refresh the preview so the shared link and download are current
+            fabricCanvasRef.current?.save(true);
+            const preview = fabricCanvasRef.current?.getDataUrl();
+            if (preview) setPreviewUrl(preview);
             setIsShareModalOpen(true);
         }
     };
 
-    const handleFinalSave = async (metadata: { name: string; description: string; tags: string[]; visibility: 'public' | 'private' | 'link'; customSlug?: string }, isSilent = false) => {
-        if (!user || !baseImage || !pendingSaveData) return;
+    const handleFinalSave = async (
+        metadata: { name: string; description: string; tags: string[]; visibility: 'public' | 'private' | 'link'; customSlug?: string },
+        isSilent = false,
+        data: { elements: CampaignElement[]; width: number; height: number } | null = pendingSaveData
+    ) => {
+        if (!user || !baseImage || !data) return;
 
         try {
             const campaignData: any = {
                 userId: user.uid,
-                name: metadata.name,
-                description: metadata.description,
-                tags: metadata.tags,
-                visibility: metadata.visibility,
+                // Older campaigns may lack these fields; Firestore rejects undefined values
+                name: metadata.name || 'Untitled Campaign',
+                description: metadata.description ?? '',
+                tags: metadata.tags ?? [],
+                visibility: metadata.visibility || 'link',
                 baseImageUrl: baseImage,
-                elements: pendingSaveData.elements,
-                canvasWidth: pendingSaveData.width,
-                canvasHeight: pendingSaveData.height,
+                elements: data.elements,
+                canvasWidth: data.width,
+                canvasHeight: data.height,
                 allowDynamicInput: true,
                 updatedAt: Date.now(),
             };
 
-            // Only add customSlug if it's not undefined/empty
+            const targetId = campaignId || savedCampaignIdRef.current;
+
             if (metadata.customSlug) {
                 campaignData.customSlug = metadata.customSlug;
+            } else if (targetId) {
+                // Clearing the slug must remove it, or the old link keeps working
+                campaignData.customSlug = deleteField();
             }
-
-            const targetId = campaignId || savedCampaignId;
 
             if (targetId) {
                 await updateDoc(doc(db, "campaigns", targetId), campaignData);
@@ -278,10 +298,11 @@ function BuilderContent() {
             }
 
             setExistingMetadata({
-                name: metadata.name,
-                description: metadata.description,
-                tags: metadata.tags,
-                visibility: metadata.visibility,
+                // Older campaigns may lack these fields; Firestore rejects undefined values
+                name: metadata.name || 'Untitled Campaign',
+                description: metadata.description ?? '',
+                tags: metadata.tags ?? [],
+                visibility: metadata.visibility || 'link',
                 customSlug: metadata.customSlug
             });
 
@@ -295,14 +316,8 @@ function BuilderContent() {
         }
     };
 
-    const handleExport = (dataUrl: string) => {
-        const link = document.createElement('a');
-        link.download = 'campaign-design.png';
-        link.href = dataUrl;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    };
+    // FabricCanvas downloads the export itself; doing it here too saved the file twice
+    const handleExport = (_dataUrl: string) => { };
 
     const handleExportFromSettings = () => {
         fabricCanvasRef.current?.download();
@@ -511,6 +526,9 @@ function BuilderContent() {
                         description={existingMetadata.description || ''}
                         previewUrl={previewUrl}
                         customSlug={existingMetadata.customSlug}
+                        visibility={existingMetadata.visibility || 'link'}
+                        // Keep the builder's copy in sync so the next auto-save doesn't revert it
+                        onVisibilityChange={(visibility) => setExistingMetadata(prev => ({ ...prev, visibility }))}
                         onEdit={() => {
                             setIsShareModalOpen(false);
                             setIsMetadataModalOpen(true);

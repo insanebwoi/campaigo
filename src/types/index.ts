@@ -69,6 +69,7 @@ export interface CampaignElement {
     borderRadius?: number; // For rounded rectangle images (0-50%)
     textAlign?: 'left' | 'center' | 'right';
     lineHeight?: number;
+    hidden?: boolean; // Hidden in the editor: kept for the creator, left out of public images
 }
 
 export interface Template {

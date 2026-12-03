@@ -1,5 +1,6 @@
 "use client";
 
+import { CAMPAIGN_PLAN_LIMITS } from "@/lib/plans";
 import { useState } from "react";
 import Link from "next/link";
 import { useTheme } from "@/context/ThemeContext";
@@ -13,7 +14,7 @@ import {
     ArrowRight,
     Crown,
     Gift,
-    Building2,
+    Star,
     X
 } from "lucide-react";
 
@@ -21,83 +22,81 @@ export default function PricingPage() {
     const { isDark, theme } = useTheme();
     const { user } = useAuth();
 
-    const plans = [
+    // Mirrors what the app actually sells (src/lib/plans.ts and the dashboard purchase flow)
+    type PlanCard = {
+        id: string; name: string; icon: typeof Gift; price: string; period: string; pricePrefix?: string;
+        description: string; gradient: string; popular: boolean; cta: string;
+        features: { text: string; included: boolean; comingSoon?: boolean }[];
+        extras?: { label: string; value: string }[];
+    };
+    const plans: PlanCard[] = [
         {
             id: "free",
             name: "Free",
             icon: Gift,
             price: "0",
-            period: "/ month",
+            period: "/ campaign",
             description: "Perfect for trying out Campaigo",
             gradient: "from-gray-500 to-gray-600",
             popular: false,
             features: [
-                { text: "Campaign creation (Free)", included: true },
-                { text: "Campaign validity: 1 month (auto-terminated)", included: true },
+                { text: "Unlimited free campaigns", included: true },
                 { text: "Up to 200 creations per campaign", included: true },
-                { text: "Standard export quality", included: true },
-                { text: "Templates (Coming Soon)", included: true, comingSoon: true },
+                { text: "Campaign valid for 30 days", included: true },
+                { text: "Shareable link & custom slug", included: true },
+                { text: "Bulk creation from CSV", included: false },
             ],
             cta: "Start Free",
+        },
+        {
+            id: "basic",
+            name: "Basic",
+            icon: Star,
+            price: String(CAMPAIGN_PLAN_LIMITS.basic.price),
+            period: "/ campaign (one-time)",
+            description: "For campaigns that need to stay live",
+            gradient: "from-blue-500 to-indigo-500",
+            popular: false,
+            features: [
+                { text: `Up to ${CAMPAIGN_PLAN_LIMITS.basic.downloadLimit} creations`, included: true },
+                { text: "No expiry", included: true },
+                { text: "Shareable link & custom slug", included: true },
+                { text: "Top up creations anytime", included: true },
+                { text: "Bulk creation from CSV", included: false },
+            ],
+            cta: "Choose Basic",
         },
         {
             id: "pro",
             name: "Pro",
             icon: Zap,
-            price: "29",
-            period: "/ Campaign (one-time)",
-            description: "Template-based monthly pricing",
+            price: String(CAMPAIGN_PLAN_LIMITS.pro.price),
+            period: "/ campaign (one-time)",
+            description: "For big campaigns and teams",
             gradient: "from-amber-500 to-orange-500",
             popular: true,
             features: [
-                { text: "No campaign expiry", included: true },
-                { text: "500 creations FREE / month", included: true },
-                { text: "High-quality exports", included: true },
-                { text: "No watermark", included: true },
-                { text: "Campaign analytics", included: true },
-                { text: "Templates (Coming Soon)", included: true, comingSoon: true },
+                { text: `Up to ${CAMPAIGN_PLAN_LIMITS.pro.downloadLimit} creations`, included: true },
+                { text: "No expiry", included: true },
+                { text: "Shareable link & custom slug", included: true },
+                { text: "Top up creations anytime", included: true },
+                { text: "Bulk creation from CSV", included: true },
             ],
             extras: [
-                { label: "Extra Creations", value: "₹0.01 per creation (pay-as-you-go)" },
-                { label: "API integration", value: "Available" },
-                { label: "Templates Pricing", value: "Per template → Monthly billing (Coming Soon)" },
+                { label: "Top-up packs", value: "200 for ₹9 · 500 for ₹19 · 2000 for ₹49" },
+                { label: "API access", value: "Included" },
             ],
             cta: "Go Pro",
-        },
-        {
-            id: "enterprise",
-            name: "Enterprise",
-            icon: Building2,
-            price: "999",
-            period: "/ month",
-            pricePrefix: "Starting at",
-            description: "For large teams and businesses",
-            gradient: "from-purple-500 to-indigo-600",
-            popular: false,
-            features: [
-                { text: "Unlimited campaign creation", included: true },
-                { text: "No campaign expiry", included: true },
-                { text: "Unlimited teams", included: true },
-                { text: "10,000+ free creations / month", included: true },
-                { text: "₹0.01 per extra creation", included: true },
-                { text: "API & integrations", included: true },
-                { text: "White-label options", included: true },
-                { text: "Templates (Coming Soon – per template pricing)", included: true, comingSoon: true },
-            ],
-            cta: "Contact Sales",
         },
     ];
 
     const comparisonFeatures = [
-        { name: "Campaign Creation", free: "Free", pro: "₹29/campaign", enterprise: "Unlimited" },
-        { name: "Campaign Validity", free: "1 month", pro: "No expiry", enterprise: "No expiry" },
-        { name: "Creations per Campaign", free: "200", pro: "500 free + pay-as-you-go", enterprise: "10,000+ free" },
-        { name: "Export Quality", free: "Standard", pro: "High-quality", enterprise: "High-quality" },
-        { name: "Watermark", free: true, pro: false, enterprise: false },
-        { name: "Analytics", free: false, pro: true, enterprise: true },
-        { name: "API Access", free: false, pro: true, enterprise: true },
-        { name: "Teams", free: false, pro: false, enterprise: true },
-        { name: "White-label", free: false, pro: false, enterprise: true },
+        { name: "Price", free: "Free", basic: `₹${CAMPAIGN_PLAN_LIMITS.basic.price} / campaign`, pro: `₹${CAMPAIGN_PLAN_LIMITS.pro.price} / campaign` },
+        { name: "Creations per campaign", free: "200", basic: String(CAMPAIGN_PLAN_LIMITS.basic.downloadLimit), pro: String(CAMPAIGN_PLAN_LIMITS.pro.downloadLimit) },
+        { name: "Campaign validity", free: "30 days", basic: "No expiry", pro: "No expiry" },
+        { name: "Top-up packs", free: false, basic: true, pro: true },
+        { name: "Bulk creation (CSV)", free: false, basic: false, pro: true },
+        { name: "API access", free: true, basic: true, pro: true },
     ];
 
     return (
@@ -123,7 +122,7 @@ export default function PricingPage() {
                             Choose Your Plan
                         </h1>
                         <p className={`text-lg ${theme.textSecondary} max-w-2xl mx-auto`}>
-                            Start free, pay only for what you use. No hidden fees, cancel anytime.
+                            Start free. Pay once per campaign when you need more. No subscriptions, no hidden fees.
                         </p>
                     </div>
 
@@ -166,9 +165,13 @@ export default function PricingPage() {
                                     <p className={`text-xs font-semibold ${theme.textSecondary} uppercase tracking-wider mb-3`}>Includes:</p>
                                     <ul className="space-y-2.5">
                                         {plan.features.map((feature, i) => (
-                                            <li key={i} className={`flex items-start gap-2 text-sm ${feature.comingSoon ? theme.textMuted : theme.textSecondary}`}>
-                                                <Check className={`w-4 h-4 flex-shrink-0 mt-0.5 ${feature.comingSoon ? 'text-gray-400' : 'text-emerald-500'}`} />
-                                                <span>
+                                            <li key={i} className={`flex items-start gap-2 text-sm ${feature.comingSoon || !feature.included ? theme.textMuted : theme.textSecondary}`}>
+                                                {feature.included ? (
+                                                    <Check className={`w-4 h-4 flex-shrink-0 mt-0.5 ${feature.comingSoon ? 'text-gray-400' : 'text-emerald-500'}`} />
+                                                ) : (
+                                                    <X className="w-4 h-4 flex-shrink-0 mt-0.5 text-gray-400" />
+                                                )}
+                                                <span className={feature.included ? undefined : 'line-through opacity-70'}>
                                                     {feature.text}
                                                 </span>
                                             </li>
@@ -188,7 +191,7 @@ export default function PricingPage() {
                                 )}
 
                                 <Link
-                                    href={plan.id === 'enterprise' ? 'mailto:support@campaigo.com' : (user ? "/dashboard" : "/auth/signup")}
+                                    href={user ? "/dashboard" : "/auth/signup"}
                                     className={`w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-semibold transition-all ${plan.popular
                                         ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:opacity-90'
                                         : `${theme.buttonSecondary} border ${theme.border} ${theme.text} hover:${theme.bgSecondary}`
@@ -200,6 +203,11 @@ export default function PricingPage() {
                             </div>
                         ))}
                     </div>
+
+                    <p className={`text-center text-sm ${theme.textSecondary} -mt-12 mb-20`}>
+                        Need unlimited campaigns, white-label or a custom setup?{' '}
+                        <Link href="/contact" className="text-amber-500 font-medium hover:underline">Talk to us about Enterprise</Link>
+                    </p>
 
                     {/* Comparison Table */}
                     <div className="max-w-5xl mx-auto mb-20">
@@ -217,12 +225,12 @@ export default function PricingPage() {
                                                 Free
                                             </th>
                                             <th className={`text-center px-6 py-4 text-sm font-semibold ${theme.text}`}>
-                                                <Zap className="w-4 h-4 mx-auto mb-1 text-amber-500" />
-                                                Pro
+                                                <Star className="w-4 h-4 mx-auto mb-1 text-blue-500" />
+                                                Basic
                                             </th>
                                             <th className={`text-center px-6 py-4 text-sm font-semibold ${theme.text}`}>
-                                                <Building2 className="w-4 h-4 mx-auto mb-1 text-purple-500" />
-                                                Enterprise
+                                                <Zap className="w-4 h-4 mx-auto mb-1 text-amber-500" />
+                                                Pro
                                             </th>
                                         </tr>
                                     </thead>
@@ -242,6 +250,17 @@ export default function PricingPage() {
                                                     )}
                                                 </td>
                                                 <td className="px-6 py-4 text-center">
+                                                    {typeof feature.basic === 'boolean' ? (
+                                                        feature.basic ? (
+                                                            <Check className="w-4 h-4 mx-auto text-emerald-500" />
+                                                        ) : (
+                                                            <X className="w-4 h-4 mx-auto text-red-400" />
+                                                        )
+                                                    ) : (
+                                                        <span className={`text-sm ${theme.textSecondary}`}>{feature.basic}</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-6 py-4 text-center">
                                                     {typeof feature.pro === 'boolean' ? (
                                                         feature.pro ? (
                                                             <Check className="w-4 h-4 mx-auto text-emerald-500" />
@@ -250,17 +269,6 @@ export default function PricingPage() {
                                                         )
                                                     ) : (
                                                         <span className={`text-sm ${theme.textSecondary}`}>{feature.pro}</span>
-                                                    )}
-                                                </td>
-                                                <td className="px-6 py-4 text-center">
-                                                    {typeof feature.enterprise === 'boolean' ? (
-                                                        feature.enterprise ? (
-                                                            <Check className="w-4 h-4 mx-auto text-emerald-500" />
-                                                        ) : (
-                                                            <X className="w-4 h-4 mx-auto text-red-400" />
-                                                        )
-                                                    ) : (
-                                                        <span className={`text-sm ${theme.textSecondary}`}>{feature.enterprise}</span>
                                                     )}
                                                 </td>
                                             </tr>
@@ -280,23 +288,23 @@ export default function PricingPage() {
                             {[
                                 {
                                     q: "What happens after my free campaign expires?",
-                                    a: "Free campaigns are auto-terminated after 1 month. You can upgrade to Pro before expiry to keep your campaign permanently active."
+                                    a: "Free campaigns stop accepting new images 30 days after they are created. For a campaign that stays live, create it on Basic or Pro."
                                 },
                                 {
                                     q: "What counts as a 'creation'?",
                                     a: "A creation is counted each time an end-user generates and downloads a personalized image from your campaign link."
                                 },
                                 {
-                                    q: "How does pay-as-you-go work?",
-                                    a: "With Pro, you get 500 free creations per month. After that, you're charged ₹0.01 per additional creation. Enterprise users get 10,000+ free creations."
+                                    q: "What if my campaign runs out of creations?",
+                                    a: "Top up any Basic or Pro campaign from your dashboard: 200 creations for ₹9, 500 for ₹19 or 2000 for ₹49. Your link keeps working."
                                 },
                                 {
-                                    q: "What are Templates?",
-                                    a: "Templates are pre-designed campaign layouts coming soon. They will have separate per-template monthly pricing."
+                                    q: "How do I pay?",
+                                    a: "Choose Basic or Pro on your dashboard, pay by UPI and submit your transaction reference. Once we verify it, the credit appears on your dashboard."
                                 },
                                 {
                                     q: "Can I upgrade anytime?",
-                                    a: "Yes! You can upgrade from Free to Pro or Enterprise at any time. Your data and campaigns will be preserved."
+                                    a: "Plans are per campaign. Pick Basic or Pro when you create a campaign, and top up creations whenever you need more."
                                 },
                             ].map((faq, i) => (
                                 <div key={i} className={`${theme.cardSolid} border ${theme.border} rounded-xl p-5`}>

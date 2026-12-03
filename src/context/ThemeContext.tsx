@@ -91,7 +91,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }, []);
 
     useEffect(() => {
-        localStorage.setItem("campaigo-theme", isDark ? "dark" : "light");
         // Update document class for global styles
         if (isDark) {
             document.documentElement.classList.add("dark");
@@ -100,8 +99,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         }
     }, [isDark]);
 
-    const toggleTheme = () => setIsDark(!isDark);
-    const setTheme = (mode: ThemeMode) => setIsDark(mode === "dark");
+    // Only persist an explicit choice. Writing on every change saved the initial "dark"
+    // before the stored preference was read, overwriting a user's "light" setting.
+    const persist = (dark: boolean) => localStorage.setItem("campaigo-theme", dark ? "dark" : "light");
+    const toggleTheme = () => setIsDark(prev => {
+        persist(!prev);
+        return !prev;
+    });
+    const setTheme = (mode: ThemeMode) => {
+        persist(mode === "dark");
+        setIsDark(mode === "dark");
+    };
 
     const theme = isDark ? darkTheme : lightTheme;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { useRouter } from "next/navigation";
@@ -8,13 +8,19 @@ import Link from "next/link";
 import Image from "next/image";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
+import { authErrorMessage } from "@/lib/authErrors";
 
 export default function LoginPage() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
     const router = useRouter();
-    const { loginWithGoogle } = useAuth();
+    const { user, loading: authLoading, loginWithGoogle } = useAuth();
+
+    // Already signed in (or just signed in): go to the dashboard
+    useEffect(() => {
+        if (!authLoading && user) router.replace("/dashboard");
+    }, [user, authLoading, router]);
 
     const handleGoogleLogin = async () => {
         try {
@@ -23,7 +29,7 @@ export default function LoginPage() {
             toast.success("Welcome back!");
             router.push("/dashboard");
         } catch (error: Error | unknown) {
-            toast.error(error instanceof Error ? error.message : "An error occurred");
+            toast.error(authErrorMessage(error));
         } finally {
             setLoading(false);
         }
@@ -43,7 +49,7 @@ export default function LoginPage() {
             toast.success("Welcome back!");
             router.push("/dashboard");
         } catch (error: Error | unknown) {
-            toast.error(error instanceof Error ? error.message : "An error occurred");
+            toast.error(authErrorMessage(error));
         } finally {
             setLoading(false);
         }
