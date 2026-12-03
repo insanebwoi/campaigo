@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { createUserWithEmailAndPassword } from "firebase/auth";
+import { useEffect, useState } from "react";
+import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { auth, db } from "@/lib/firebase";
 import { doc, setDoc } from "firebase/firestore";
 import { useRouter } from "next/navigation";
@@ -9,6 +9,7 @@ import Link from "next/link";
 import Image from "next/image";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
+import { authErrorMessage } from "@/lib/authErrors";
 
 export default function SignupPage() {
     const [email, setEmail] = useState("");
@@ -16,7 +17,12 @@ export default function SignupPage() {
     const [name, setName] = useState("");
     const [loading, setLoading] = useState(false);
     const router = useRouter();
-    const { loginWithGoogle } = useAuth();
+    const { user, loading: authLoading, loginWithGoogle } = useAuth();
+
+    // Already signed in (or just signed in): go to the dashboard
+    useEffect(() => {
+        if (!authLoading && user) router.replace("/dashboard");
+    }, [user, authLoading, router]);
 
     const handleGoogleSignup = async () => {
         try {
@@ -25,7 +31,7 @@ export default function SignupPage() {
             toast.success("Welcome to Campaigo!");
             router.push("/dashboard");
         } catch (error: Error | unknown) {
-            toast.error(error instanceof Error ? error.message : "An error occurred");
+            toast.error(authErrorMessage(error));
         } finally {
             setLoading(false);
         }
@@ -39,9 +45,15 @@ export default function SignupPage() {
 
     const handleSignup = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (password.length < 8) {
+            toast.error("Password must be at least 8 characters.");
+            return;
+        }
         setLoading(true);
         try {
             const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+            // Put the name on the Auth profile too, so it shows everywhere (header, requests)
+            await updateProfile(userCredential.user, { displayName: name.trim() || null }).catch(() => { });
 
             // Create user document
             await setDoc(doc(db, "users", userCredential.user.uid), {
@@ -58,7 +70,7 @@ export default function SignupPage() {
             toast.success("Welcome to Campaigo!");
             router.push("/dashboard");
         } catch (error: Error | unknown) {
-            toast.error(error instanceof Error ? error.message : "An error occurred");
+            toast.error(authErrorMessage(error));
         } finally {
             setLoading(false);
         }

@@ -32,7 +32,7 @@ interface AddElementModalProps {
         fontUrl?: string,
         gradient?: { enabled: boolean; color1: string; color2: string; angle: number }
     ) => void;
-    onAddImage: (url: string, fieldName: string) => void;
+    onAddImage: (url: string, fieldName: string, shape?: { cropShape?: 'rectangle' | 'circle' | 'star'; borderRadius?: number }) => void;
     onAddSticker: (url: string) => void;
     initialTab?: 'text' | 'image' | 'sticker';
     initialValues?: TextInitialValues;
@@ -112,6 +112,8 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
     const [aspect, setAspect] = useState<number | undefined>(undefined);
     const [zoom, setZoom] = useState(1);
     const imgRef = useRef<HTMLImageElement>(null);
+    // Shape baked into the cropped file; passed on so the visitor's photo gets the same shape
+    const [appliedShape, setAppliedShape] = useState<{ cropShape: 'rectangle' | 'circle' | 'star'; borderRadius: number } | null>(null);
 
     useEffect(() => {
         if (isOpen) {
@@ -248,6 +250,10 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
             }
             setImagePreview(URL.createObjectURL(file));
             setIsCropping(true);
+            // New image: forget any pixel crop from a previous one
+            setCompletedCrop(null);
+            setCrop({ unit: '%', width: 90, height: 90, x: 5, y: 5 });
+            setAppliedShape(null);
             setZoom(1);
             setAspect(undefined);
             setCropShape('rectangle');
@@ -256,20 +262,33 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
     };
 
     const handleCropSave = async () => {
-        if (!imagePreview || !completedCrop || !imgRef.current) return;
+        if (!imagePreview || !imgRef.current) return;
         try {
             const image = imgRef.current;
+            // ReactCrop only reports a pixel crop after the user touches the selection, so fall
+            // back to the (percentage) crop shown on screen.
+            const pixelCrop = (completedCrop && completedCrop.width && completedCrop.height)
+                ? completedCrop
+                : crop.unit === '%'
+                    ? {
+                        x: (crop.x / 100) * image.width,
+                        y: (crop.y / 100) * image.height,
+                        width: (crop.width / 100) * image.width,
+                        height: (crop.height / 100) * image.height,
+                    }
+                    : crop;
             const scaleX = image.naturalWidth / image.width;
             const scaleY = image.naturalHeight / image.height;
             const naturalCrop = {
-                x: completedCrop.x * scaleX,
-                y: completedCrop.y * scaleY,
-                width: completedCrop.width * scaleX,
-                height: completedCrop.height * scaleY,
+                x: pixelCrop.x * scaleX,
+                y: pixelCrop.y * scaleY,
+                width: pixelCrop.width * scaleX,
+                height: pixelCrop.height * scaleY,
             };
             const croppedBlob = await getCroppedImg(imagePreview, naturalCrop, cropShape, borderRadius);
             const croppedFile = new File([croppedBlob], `cropped-${Date.now()}.png`, { type: "image/png" });
             setImageFile(croppedFile);
+            setAppliedShape({ cropShape, borderRadius: cropShape === 'rectangle' ? borderRadius : 0 });
             setIsCropping(false);
             if (imagePreview && !imagePreview.startsWith('http')) { URL.revokeObjectURL(imagePreview); }
             setImagePreview(URL.createObjectURL(croppedFile));
@@ -285,6 +304,7 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
         setImagePreview('');
         setIsCropping(false);
         setCompletedCrop(null);
+        setAppliedShape(null);
     };
 
     const handleImageSubmit = async () => {
@@ -299,7 +319,7 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
             // Always upload to storage for persistent URLs (critical for public links)
             const result = await uploadToStorage(imageFile, filePath);
 
-            onAddImage(result.url, fieldName);
+            onAddImage(result.url, fieldName, appliedShape || undefined);
             toast.success('Image added!');
             onClose();
         } catch (err: any) {
@@ -340,7 +360,12 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
         const fontWeight = isBold ? 'bold' : 'normal';
         const fontStyle = isItalic ? 'italic' : 'normal';
         const gradient = useGradient ? { enabled: true, color1: gradientColor1, color2: gradientColor2, angle: gradientAngle } : undefined;
-        onAddText(textValue, color, fontSize, fontFamily, fontWeight, fontStyle, fieldName, undefined, gradient);
+        // Custom (uploaded) fonts must carry their URL so the public page can load them.
+        // When editing, keep the existing URL if the font wasn't changed.
+        const savedFont = savedFonts.find(f => f.name === fontFamily);
+        const fontUrl = savedFont?.url
+            || (initialValues?.fontUrl && initialValues.fontFamily === fontFamily ? initialValues.fontUrl : undefined);
+        onAddText(textValue, color, fontSize, fontFamily, fontWeight, fontStyle, fieldName, fontUrl, gradient);
         onClose();
     };
 
@@ -628,11 +653,13 @@ export default function AddElementModal({ isOpen, onClose, onAddText, onAddImage
                                                                     const path = `fonts/${user?.uid}/${Date.now()}-${file.name}`;
                                                                     const res = await uploadToStorage(file, path);
                                                                     const fontRef = collection(db, "users", user!.uid, "fonts");
-                                                                    await addDoc(fontRef, {
+                                                                    const fontDoc = await addDoc(fontRef, {
                                                                         name: customFontName,
                                                                         url: res.url,
                                                                         createdAt: serverTimestamp()
                                                                     });
+                                                                    // Show the new font right away so it can be selected
+                                                                    setSavedFonts(prev => [{ id: fontDoc.id, name: customFontName, url: res.url, fontFamily: customFontName }, ...prev]);
                                                                     toast.success("Font saved!");
                                                                     setCustomFontName("");
                                                                     // Refresh fonts? Or just add to list

@@ -43,9 +43,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             let subscription: Subscription | undefined;
             let role: 'user' | 'admin' = 'user';
             let plan: UserProfile['plan'];
+            let profileName: string | undefined;
 
             if (userDoc.exists()) {
                 const data = userDoc.data();
+                profileName = data.displayName;
                 subscription = data.subscription;
                 role = data.role || 'user';
                 plan = data.plan;
@@ -67,7 +69,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             setUser({
                 uid: firebaseUser.uid,
                 email: firebaseUser.email,
-                displayName: firebaseUser.displayName,
+                // Email sign-ups store their name in Firestore, not on the Auth profile
+                displayName: firebaseUser.displayName || profileName || null,
                 photoURL: firebaseUser.photoURL,
                 subscription,
                 role,
@@ -83,6 +86,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     useEffect(() => {
         const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
             if (firebaseUser) {
+                // Stay in "loading" until the profile is read, so guarded pages don't
+                // briefly see "no user" and bounce a just-signed-in user to /auth/login
+                setLoading(true);
                 await fetchUserData(firebaseUser);
             } else {
                 setUser(null);

@@ -23,7 +23,8 @@
         "3124"
       ],
       "env": {
-        "NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST": "127.0.0.1:8085"
+        "NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST": "127.0.0.1:8085",
+        "NEXT_PUBLIC_AUTH_EMULATOR_HOST": "127.0.0.1:9199"
       },
       "port": 3124
     }

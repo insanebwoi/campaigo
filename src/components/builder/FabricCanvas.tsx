@@ -10,6 +10,24 @@ import { useTheme } from "@/context/ThemeContext";
 import toast from "react-hot-toast";
 import AddElementModal from "./AddElementModal";
 import { Trash2, Undo, Redo, Copy, ClipboardPaste, Type, Crop as CropIcon, X, Grid as GridIcon, ZoomIn, ZoomOut, Maximize, AlignLeft, AlignCenter, AlignRight, Plus, Save, Download, Layers, Edit, Square, Circle, Star, Settings, Share2 } from "lucide-react";
+
+/**
+ * Resolves once a web font is ready to draw on a canvas (or after a 3s timeout).
+ * Canvas text doesn't trigger font downloads or re-render when fonts arrive,
+ * so text drawn too early sticks in a fallback font — including in exported PNGs.
+ */
+const ensureFontLoaded = async (family: string, weight: string = 'normal', style: string = 'normal') => {
+    if (typeof document === 'undefined' || !document.fonts) return;
+    try {
+        await Promise.race([
+            document.fonts.load(`${style} ${weight} 32px "${family}"`),
+            new Promise((resolve) => setTimeout(resolve, 3000)),
+        ]);
+        fabric.cache.clearFontCache(family);
+    } catch {
+        // Unknown font: Fabric falls back to the browser default
+    }
+};
 import LayersPanel from "./LayersPanel";
 import StandardModal from "../common/StandardModal";
 
@@ -17,6 +35,63 @@ import ReactCrop, { type Crop, type PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { getCroppedImg } from '@/lib/cropImage';
 import { BASE_WIDTH, BASE_HEIGHT, normalizeElement, denormalizeElement, needsMigration } from '@/lib/canvasCoordinates';
+
+// Custom (non-Fabric) properties we hang on canvas objects. Fabric's clone()/toJSON() drop
+// anything not listed explicitly, so every clone and history snapshot must include these.
+const CUSTOM_PROPS = ['elementType', 'fieldName', 'id', 'fontUrl', 'gradient', 'cropShape', 'borderRadius'];
+const HISTORY_PROPS = [...CUSTOM_PROPS, 'text', 'src', 'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'fill', 'textAlign', 'lockUniScaling'];
+
+const newElementId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+// The grid overlay is a helper object: never saved, listed as a layer or exported.
+// @ts-ignore - custom property
+const isGridObject = (obj: fabric.Object) => !!obj.isGrid;
+
+/**
+ * Clip path for shaped images. Fabric positions an object's clipPath relative to the
+ * object's CENTRE, so shapes are centred at (0,0).
+ */
+const buildClipPath = (cropShape: string | undefined, borderRadius: number | undefined, width: number, height: number): fabric.Object | null => {
+    if (cropShape === 'circle') {
+        return new fabric.Circle({
+            radius: Math.min(width, height) / 2,
+            left: 0,
+            top: 0,
+            originX: 'center',
+            originY: 'center',
+        });
+    }
+    if (cropShape === 'star') {
+        const outerRadius = Math.min(width, height) / 2;
+        const innerRadius = outerRadius * 0.5;
+        const points: { x: number; y: number }[] = [];
+        for (let i = 0; i < 10; i++) {
+            const r = i % 2 === 0 ? outerRadius : innerRadius;
+            const angle = (i * Math.PI) / 5 - Math.PI / 2;
+            points.push({ x: r * Math.cos(angle), y: r * Math.sin(angle) });
+        }
+        return new fabric.Polygon(points, {
+            left: 0,
+            top: 0,
+            originX: 'center',
+            originY: 'center',
+        });
+    }
+    if ((!cropShape || cropShape === 'rectangle') && borderRadius && borderRadius > 0) {
+        const radiusPixels = Math.min(width, height) * (borderRadius / 100);
+        return new fabric.Rect({
+            width,
+            height,
+            rx: radiusPixels,
+            ry: radiusPixels,
+            left: 0,
+            top: 0,
+            originX: 'center',
+            originY: 'center',
+        });
+    }
+    return null;
+};
 
 interface FabricCanvasProps {
     baseImageUrl: string;
@@ -54,7 +129,11 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     // History State
     const [history, setHistory] = useState<string[]>([]);
     const [historyStep, setHistoryStep] = useState<number>(-1);
-    const [isHistoryProcessing, setIsHistoryProcessing] = useState(false);
+    // Refs are the source of truth so back-to-back saveHistory calls (and Fabric events fired
+    // during loadFromJSON) never read a stale step/flag from a render closure.
+    const historyRef = useRef<string[]>([]);
+    const historyStepRef = useRef(-1);
+    const isHistoryProcessingRef = useRef(false);
 
     // Clipboard State
     const [clipboard, setClipboard] = useState<any>(null);
@@ -76,6 +155,20 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     // Track pending image loads for readOnly mode
     const pendingImageLoads = useRef<number>(0);
     const [imagesReady, setImagesReady] = useState(true);
+
+    // Base image loaded and originalSize known: element layout must wait for this,
+    // otherwise normalised (0-1) coordinates are expanded against the 800x600 placeholder canvas.
+    const [baseReady, setBaseReady] = useState(false);
+    const baseReadyRef = useRef(false);
+    // Canvas instance whose initial elements have been laid out (prevents duplicate creation)
+    const layoutDoneRef = useRef<fabric.Canvas | null>(null);
+    // Async element creations (text awaiting fonts, images) still in flight from the initial layout
+    const pendingLayoutRef = useRef(0);
+    // Latest elements prop, read by async creations that finish after the prop has changed
+    const latestElementsRef = useRef<CampaignElement[]>(initialElements);
+    latestElementsRef.current = initialElements;
+    // Per-element token so only the most recent image swap for an element is applied
+    const imageLoadTokens = useRef<Record<string, { token: number; src: string; pending: boolean }>>({});
 
     // Check for mobile on mount
     useEffect(() => {
@@ -114,6 +207,13 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         if (!canvasRef.current || !containerRef.current) return;
 
         let isDisposed = false;
+        baseReadyRef.current = false;
+        setBaseReady(false);
+        const markBaseReady = () => {
+            if (isDisposed) return;
+            baseReadyRef.current = true;
+            setBaseReady(true);
+        };
         const canvas = new fabric.Canvas(canvasRef.current, {
             width: canvasWidth || 800,
             height: canvasHeight || 600,
@@ -185,10 +285,15 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     canvas.set({ backgroundImage: img });
                     canvas.requestRenderAll();
                     saveHistory(canvas);
+                    markBaseReady();
                 } catch (error) {
                     console.error("Error initializing canvas:", error);
                     if (!isDisposed) toast.error("Failed to load image");
+                    // Still lay out elements (against the current canvas size) so nothing is lost
+                    markBaseReady();
                 }
+            } else {
+                markBaseReady();
             }
         };
 
@@ -200,6 +305,23 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             setFabricCanvas(null);
         };
     }, [baseImageUrl]);
+
+    // Redraw text whenever a web font finishes loading (covers newly added elements and font changes)
+    useEffect(() => {
+        if (!fabricCanvas || typeof document === 'undefined' || !document.fonts) return;
+        const handleFontsLoaded = () => {
+            fabric.cache.clearFontCache();
+            fabricCanvas.getObjects().forEach((obj) => {
+                if (obj instanceof fabric.Textbox) {
+                    obj.initDimensions();
+                    obj.setCoords();
+                }
+            });
+            fabricCanvas.requestRenderAll();
+        };
+        document.fonts.addEventListener('loadingdone', handleFontsLoaded);
+        return () => document.fonts.removeEventListener('loadingdone', handleFontsLoaded);
+    }, [fabricCanvas]);
 
     // Responsive Resize
     useEffect(() => {
@@ -227,64 +349,72 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
     // History Management
     const saveHistory = (canvas: fabric.Canvas) => {
-        if (isHistoryProcessing) return;
+        if (isHistoryProcessingRef.current) return;
 
         try {
-            // @ts-ignore
-            const json = JSON.stringify(canvas.toJSON(['elementType', 'text', 'src', 'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'fill', 'fieldName', 'borderRadius', 'cropShape', 'textAlign']));
-            setHistory(prev => {
-                const newHistory = prev.slice(0, historyStep + 1);
-                newHistory.push(json);
-                return newHistory;
-            });
-            setHistoryStep(prev => prev + 1);
+            // toObject, not toJSON: Fabric v6's toJSON() ignores the property list, which dropped
+            // fieldName/id/etc. from snapshots so Undo wiped field names (and autosave saved that)
+            const json = JSON.stringify(canvas.toObject(HISTORY_PROPS));
+            const step = historyStepRef.current;
+            // Explicit saveHistory calls and the object:added/removed listener often record the
+            // same state back to back; keep one entry so a single Undo always does something.
+            if (historyRef.current[step] === json) return;
+            const newHistory = historyRef.current.slice(0, step + 1);
+            newHistory.push(json);
+            historyRef.current = newHistory;
+            historyStepRef.current = step + 1;
+            setHistory(newHistory);
+            setHistoryStep(step + 1);
         } catch (e) {
             console.error("Failed to save history", e);
         }
     };
 
-    const undo = () => {
-        if (!fabricCanvas || historyStep <= 0) return;
-        const prevStep = historyStep - 1;
-        const json = history[prevStep];
+    // Run several canvas mutations (e.g. remove + add) and record them as ONE history step
+    const batchHistory = (fn: () => void) => {
+        const wasProcessing = isHistoryProcessingRef.current;
+        isHistoryProcessingRef.current = true;
+        try {
+            fn();
+        } finally {
+            isHistoryProcessingRef.current = wasProcessing;
+        }
+        if (fabricCanvas) saveHistory(fabricCanvas);
+    };
+
+    const restoreHistory = (targetStep: number) => {
+        if (!fabricCanvas || isHistoryProcessingRef.current) return;
+        const json = historyRef.current[targetStep];
 
         // Safety check - ensure json exists before parsing
         if (!json) {
-            console.warn('No history state found for step:', prevStep);
+            console.warn('No history state found for step:', targetStep);
             return;
         }
 
-        setIsHistoryProcessing(true);
+        isHistoryProcessingRef.current = true;
         fabricCanvas.loadFromJSON(JSON.parse(json)).then(() => {
             fabricCanvas.renderAll();
-            setHistoryStep(prevStep);
-            setIsHistoryProcessing(false);
+            historyStepRef.current = targetStep;
+            setHistoryStep(targetStep);
+            // The grid is excluded from snapshots, so loadFromJSON removed it
+            setShowGrid(false);
+            syncLayersFromCanvas();
         }).catch((err) => {
             console.error('Failed to load history state:', err);
-            setIsHistoryProcessing(false);
+        }).finally(() => {
+            isHistoryProcessingRef.current = false;
         });
     };
 
+    const undo = () => {
+        if (historyStepRef.current <= 0) return;
+        restoreHistory(historyStepRef.current - 1);
+    };
+
     const redo = () => {
-        if (!fabricCanvas || historyStep >= history.length - 1) return;
-        const nextStep = historyStep + 1;
-        const json = history[nextStep];
-
-        // Safety check - ensure json exists before parsing
-        if (!json) {
-            console.warn('No history state found for step:', nextStep);
-            return;
-        }
-
-        setIsHistoryProcessing(true);
-        fabricCanvas.loadFromJSON(JSON.parse(json)).then(() => {
-            fabricCanvas.renderAll();
-            setHistoryStep(nextStep);
-            setIsHistoryProcessing(false);
-        }).catch((err) => {
-            console.error('Failed to load history state:', err);
-            setIsHistoryProcessing(false);
-        });
+        if (historyStepRef.current >= historyRef.current.length - 1) return;
+        restoreHistory(historyStepRef.current + 1);
     };
 
     // Copy & Paste
@@ -292,7 +422,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         if (!fabricCanvas) return;
         const activeObject = fabricCanvas.getActiveObject();
         if (activeObject) {
-            activeObject.clone().then((cloned: any) => {
+            // Include our custom props, otherwise the copy loses elementType/src mapping, fieldName, shape...
+            activeObject.clone(CUSTOM_PROPS).then((cloned: any) => {
                 setClipboard(cloned);
                 toast.success("Copied to clipboard");
             });
@@ -301,27 +432,29 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
     const paste = () => {
         if (!fabricCanvas || !clipboard) return;
-        clipboard.clone().then((clonedObj: any) => {
+        clipboard.clone(CUSTOM_PROPS).then((clonedObj: any) => {
             fabricCanvas.discardActiveObject();
             clonedObj.set({
                 left: clonedObj.left + 10,
                 top: clonedObj.top + 10,
                 evented: true,
             });
-            if (clonedObj.type === 'activeSelection') {
-                clonedObj.canvas = fabricCanvas;
-                clonedObj.forEachObject((obj: any) => {
-                    fabricCanvas.add(obj);
-                });
-                clonedObj.setCoords();
-            } else {
-                fabricCanvas.add(clonedObj);
-            }
-            // @ts-ignore
-            clonedObj.elementType = clipboard.elementType; // Preserve custom type
-            fabricCanvas.setActiveObject(clonedObj);
+            // Fabric 6 reports ActiveSelection's type as 'activeselection'
+            batchHistory(() => {
+                if (clonedObj.type === 'activeselection') {
+                    clonedObj.canvas = fabricCanvas;
+                    clonedObj.forEachObject((obj: any) => {
+                        obj.id = newElementId(obj.elementType || 'el');
+                        fabricCanvas.add(obj);
+                    });
+                    clonedObj.setCoords();
+                } else {
+                    clonedObj.id = newElementId(clonedObj.elementType || 'el');
+                    fabricCanvas.add(clonedObj);
+                }
+                fabricCanvas.setActiveObject(clonedObj);
+            });
             fabricCanvas.requestRenderAll();
-            saveHistory(fabricCanvas);
         });
     };
 
@@ -330,7 +463,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         if (!fabricCanvas) return;
 
         const objects = fabricCanvas.getObjects();
-        const newLayers = objects.map((obj, index) => {
+        const newLayers = objects.map((obj, index) => ({ obj, index })).filter(({ obj }) => !isGridObject(obj)).map(({ obj, index }) => {
             // @ts-ignore
             const elementType = obj.elementType || 'text';
             // @ts-ignore
@@ -448,6 +581,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         if (obj) {
             obj.set('visible', !obj.visible);
             fabricCanvas.requestRenderAll();
+            // Hidden objects are skipped on save, so record the change to trigger an auto-save
+            saveHistory(fabricCanvas);
             syncLayersFromCanvas();
         }
     };
@@ -493,6 +628,8 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (readOnly) return;
+            // The builder is hidden behind the "Desktop Only" notice on narrow screens
+            if (window.innerWidth < 768) return;
 
             // Check if user is typing in an input field
             const activeElement = document.activeElement as HTMLElement;
@@ -511,12 +648,14 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                 if (fabricCanvas.getActiveObject() && !fabricCanvas.getActiveObject().isEditing) {
                     const activeObjects = fabricCanvas.getActiveObjects();
                     if (activeObjects.length) {
-                        activeObjects.forEach((obj) => {
-                            fabricCanvas.remove(obj);
+                        // One history step for the whole deletion
+                        batchHistory(() => {
+                            activeObjects.forEach((obj) => {
+                                fabricCanvas.remove(obj);
+                            });
+                            fabricCanvas.discardActiveObject();
                         });
-                        fabricCanvas.discardActiveObject();
                         fabricCanvas.requestRenderAll();
-                        saveHistory(fabricCanvas);
                     }
                 }
             }
@@ -566,214 +705,168 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         };
     }, [fabricCanvas, history, historyStep, clipboard]);
 
+    // Find the canvas object for an element: by id, falling back to fieldName (image placeholders)
+    const findElementObject = (canvas: fabric.Canvas, el: CampaignElement) => {
+        const objects = canvas.getObjects();
+        // @ts-ignore
+        let obj = objects.find(o => o.id === el.id);
+        if (!obj && el.fieldName) {
+            obj = objects.find(o => (o as any).fieldName === el.fieldName);
+        }
+        return obj;
+    };
+
+    // readOnly: replace an image field's placeholder (or previous image) with el.src.
+    // Only the most recent request per element is applied, and the target object is looked up
+    // when the load finishes, so overlapping uploads can't leave a stale image on the canvas.
+    const swapFieldImage = (canvas: fabric.Canvas, el: CampaignElement) => {
+        const src = el.src;
+        if (!src) return;
+        const inFlight = imageLoadTokens.current[el.id];
+        const current = findElementObject(canvas, el);
+        // @ts-ignore
+        const currentSrc = current && current.getSrc ? current.getSrc() : null;
+        if (currentSrc && currentSrc === src) {
+            // Already showing this image (e.g. visitor switched back): cancel any newer load in flight
+            if (inFlight?.pending) imageLoadTokens.current[el.id] = { token: inFlight.token + 1, src, pending: false };
+            return;
+        }
+        if (inFlight && inFlight.pending && inFlight.src === src) return; // already loading this src
+        const token = (inFlight?.token || 0) + 1;
+        imageLoadTokens.current[el.id] = { token, src, pending: true };
+
+        pendingImageLoads.current++;
+        setImagesReady(false);
+        const finish = () => {
+            pendingImageLoads.current--;
+            if (pendingImageLoads.current <= 0) {
+                pendingImageLoads.current = 0;
+                setImagesReady(true);
+            }
+        };
+
+        loadImageSecurely(src).then(imgElement => {
+            const latest = imageLoadTokens.current[el.id];
+            if (!latest || latest.token !== token) return; // superseded by a newer upload
+            latest.pending = false;
+            // @ts-ignore
+            if (canvas.destroyed) return;
+            const obj = findElementObject(canvas, el);
+            if (!obj) return;
+
+            const newImg = new fabric.FabricImage(imgElement);
+
+            // Target dimensions come from the current object (placeholder or previous image), already in pixels
+            // @ts-ignore
+            const isCircle = obj.radius !== undefined;
+            let targetWidth, targetHeight;
+
+            if (isCircle) {
+                // @ts-ignore
+                targetWidth = (obj.radius || 75) * 2;
+                // @ts-ignore
+                targetHeight = (obj.radius || 75) * 2;
+            } else {
+                targetWidth = obj.width ? obj.width * (obj.scaleX || 1) : 150;
+                targetHeight = obj.height ? obj.height * (obj.scaleY || 1) : 150;
+            }
+
+            const sourceWidth = newImg.width || 100;
+            const sourceHeight = newImg.height || 100;
+
+            // "Cover" fit: scale uniformly and crop the overflow from the centre, so photos of any
+            // aspect ratio fill the slot without being stretched (and circles stay circles)
+            const scale = Math.max(targetWidth / sourceWidth, targetHeight / sourceHeight);
+            const newImgWidth = Math.min(sourceWidth, targetWidth / scale);
+            const newImgHeight = Math.min(sourceHeight, targetHeight / scale);
+            const scaleX = scale;
+            const scaleY = scale;
+
+            // Circle placeholders use a centre origin
+            let posLeft = obj.left || 0;
+            let posTop = obj.top || 0;
+            if (isCircle) {
+                // @ts-ignore
+                posLeft = (obj.left || 0) - (obj.radius || 0);
+                // @ts-ignore
+                posTop = (obj.top || 0) - (obj.radius || 0);
+            }
+
+            newImg.set({
+                left: posLeft,
+                top: posTop,
+                originX: 'left',
+                originY: 'top',
+                cropX: (sourceWidth - newImgWidth) / 2,
+                cropY: (sourceHeight - newImgHeight) / 2,
+                width: newImgWidth,
+                height: newImgHeight,
+                scaleX: scaleX,
+                scaleY: scaleY,
+                angle: obj.angle,
+                selectable: false,
+                evented: false,
+            });
+
+            // @ts-ignore - Copy custom properties
+            newImg.elementType = el.type;
+            // @ts-ignore
+            newImg.fieldName = el.fieldName;
+            // @ts-ignore
+            newImg.id = el.id;
+            // @ts-ignore - keep the saved stacking order for elements still being created
+            newImg.__layoutOrder = obj.__layoutOrder;
+
+            // @ts-ignore
+            const cropShape = obj.cropShape || el.cropShape;
+            // @ts-ignore
+            const borderRadius = obj.borderRadius || el.borderRadius;
+            const clipPath = buildClipPath(cropShape, borderRadius, newImgWidth, newImgHeight);
+            if (clipPath) newImg.set({ clipPath });
+            // @ts-ignore
+            if (cropShape) newImg.cropShape = cropShape;
+            // @ts-ignore
+            if (borderRadius) newImg.borderRadius = borderRadius;
+
+            // Keep the same stacking position as the object being replaced
+            const index = canvas.getObjects().indexOf(obj);
+            canvas.remove(obj);
+            if (index >= 0) canvas.insertAt(index, newImg);
+            else canvas.add(newImg);
+            canvas.requestRenderAll();
+        }).catch(err => {
+            console.error('Failed to load image for canvas update:', err);
+            const latest = imageLoadTokens.current[el.id];
+            if (latest && latest.token === token) latest.pending = false;
+        }).finally(finish);
+    };
+
     // Load initial elements
     useEffect(() => {
-        if (!fabricCanvas || !initialElements || initialElements.length === 0) return;
+        if (!fabricCanvas || !baseReady || !initialElements || initialElements.length === 0) return;
 
-        // If canvas has objects, we might be in an update cycle (e.g. public view form changing)
-        // If readOnly is true, we allow updates to existing objects
-        if (fabricCanvas.getObjects().length > 0) {
+        // Elements already laid out on this canvas: in readOnly mode apply form updates to the existing objects
+        if (layoutDoneRef.current === fabricCanvas) {
             if (readOnly) {
-                console.log('[FabricCanvas readOnly] Updating elements, canvas objects:', fabricCanvas.getObjects().length, 'initialElements:', initialElements.length);
                 initialElements.forEach(el => {
-                    // @ts-ignore - Find object by ID first, then try fieldName as fallback
-                    let obj = fabricCanvas.getObjects().find(o => o.id === el.id);
-                    // @ts-ignore - Also try to find by fieldName for image placeholders
-                    if (!obj && el.fieldName) {
-                        obj = fabricCanvas.getObjects().find(o => (o as any).fieldName === el.fieldName);
-                        if (obj) console.log('[FabricCanvas] Found object by fieldName:', el.fieldName);
-                    }
-                    if (obj) {
-                        console.log('[FabricCanvas] Found matching object for element:', el.type, el.fieldName, 'src:', el.src?.substring(0, 50));
-                        if (el.type === 'text' || el.type === 'number') {
+                    const obj = findElementObject(fabricCanvas, el);
+                    if (!obj) return; // still being created; creation reads latestElementsRef
+                    if (el.type === 'text' || el.type === 'number') {
+                        // @ts-ignore
+                        if (obj.text !== el.value) {
                             // @ts-ignore
-                            if (obj.text !== el.value) {
-                                // @ts-ignore
-                                obj.set('text', el.value || '');
-                                fabricCanvas.requestRenderAll();
-                            }
-                        } else if ((el.type === 'image' || el.type === 'sticker') && el.src) {
-                            // Update image src if changed - need to replace the entire image object
-                            // Check if obj is a placeholder (Rect/Circle) or an image with different src
-                            // @ts-ignore
-                            const currentSrc = obj.getSrc ? obj.getSrc() : null;
-                            const needsUpdate = !currentSrc || currentSrc !== el.src;
-                            console.log('[FabricCanvas] Image element - currentSrc:', currentSrc?.substring(0, 50), 'needsUpdate:', needsUpdate);
-
-                            if (needsUpdate) {
-                                // Track this pending image load
-                                console.log('[FabricCanvas] Starting image load for:', el.src?.substring(0, 80));
-                                pendingImageLoads.current++;
-                                setImagesReady(false);
-
-                                loadImageSecurely(el.src).then(imgElement => {
-                                    const newImg = new fabric.FabricImage(imgElement);
-
-                                    // Get the target dimensions from the PLACEHOLDER object (already in pixels)
-                                    // Note: el.width/el.height are normalized (0-1), NOT pixels!
-                                    // The placeholder was created with correct pixel dimensions, so always use those.
-                                    // @ts-ignore
-                                    const isCircle = obj.radius !== undefined;
-                                    let targetWidth, targetHeight;
-
-                                    if (isCircle) {
-                                        // @ts-ignore
-                                        targetWidth = (obj.radius || 75) * 2;
-                                        // @ts-ignore
-                                        targetHeight = (obj.radius || 75) * 2;
-                                    } else {
-                                        // Use the placeholder's actual pixel dimensions
-                                        targetWidth = obj.width ? obj.width * (obj.scaleX || 1) : 150;
-                                        targetHeight = obj.height ? obj.height * (obj.scaleY || 1) : 150;
-                                    }
-
-                                    // Calculate scale to fit new image into target dimensions
-                                    const newImgWidth = newImg.width || 100;
-                                    const newImgHeight = newImg.height || 100;
-
-                                    // Scale to fill the target area (cover mode)
-                                    const scaleX = targetWidth / newImgWidth;
-                                    const scaleY = targetHeight / newImgHeight;
-
-                                    // Get position - for circles, adjust since they use center origin
-                                    let posLeft = obj.left || 0;
-                                    let posTop = obj.top || 0;
-
-                                    if (isCircle) {
-                                        // Circle uses center origin, so adjust position
-                                        // @ts-ignore
-                                        posLeft = (obj.left || 0) - (obj.radius || 0);
-                                        // @ts-ignore
-                                        posTop = (obj.top || 0) - (obj.radius || 0);
-                                    }
-
-                                    // Copy position from original and apply calculated scale
-                                    newImg.set({
-                                        left: posLeft,
-                                        top: posTop,
-                                        scaleX: scaleX,
-                                        scaleY: scaleY,
-                                        angle: obj.angle,
-                                        selectable: false,
-                                        evented: false,
-                                    });
-
-                                    // @ts-ignore - Copy custom properties
-                                    newImg.elementType = el.type;
-                                    // @ts-ignore
-                                    newImg.fieldName = el.fieldName;
-                                    // @ts-ignore
-                                    newImg.id = el.id;
-
-                                    // Apply clip path for shaped images
-                                    // @ts-ignore
-                                    const cropShape = obj.cropShape || el.cropShape;
-                                    // @ts-ignore
-                                    const borderRadius = obj.borderRadius || el.borderRadius;
-
-                                    if (cropShape && cropShape !== 'rectangle') {
-                                        // Use scaled dimensions for clip path
-                                        const scaledWidth = newImgWidth;
-                                        const scaledHeight = newImgHeight;
-
-                                        if (cropShape === 'circle') {
-                                            const radius = Math.min(newImgWidth, newImgHeight) / 2;
-                                            const clipPath = new fabric.Circle({
-                                                radius: radius,
-                                                left: newImgWidth / 2,
-                                                top: newImgHeight / 2,
-                                                originX: 'center',
-                                                originY: 'center',
-                                            });
-                                            newImg.set({ clipPath, originX: 'left', originY: 'top' });
-                                            newImg.set({
-                                                left: posLeft,
-                                                top: posTop
-                                            });
-                                        } else if (cropShape === 'star') {
-                                            const outerRadius = Math.min(newImgWidth, newImgHeight) / 2;
-                                            const innerRadius = outerRadius * 0.5;
-                                            const points: { x: number; y: number }[] = [];
-
-                                            for (let i = 0; i < 10; i++) {
-                                                const r = i % 2 === 0 ? outerRadius : innerRadius;
-                                                const angle = (i * Math.PI) / 5 - Math.PI / 2;
-                                                points.push({
-                                                    x: r * Math.cos(angle),
-                                                    y: r * Math.sin(angle)
-                                                });
-                                            }
-
-                                            const clipPath = new fabric.Polygon(points, {
-                                                left: newImgWidth / 2,
-                                                top: newImgHeight / 2,
-                                                originX: 'center',
-                                                originY: 'center',
-                                            });
-                                            newImg.set({ clipPath, originX: 'left', originY: 'top' });
-                                            newImg.set({
-                                                left: posLeft,
-                                                top: posTop
-                                            });
-                                        }
-                                        // @ts-ignore
-                                        newImg.cropShape = cropShape;
-                                    } else if (borderRadius && borderRadius > 0) {
-                                        const radiusPixels = Math.min(newImgWidth, newImgHeight) * (borderRadius / 100);
-
-                                        const clipPath = new fabric.Rect({
-                                            width: newImgWidth,
-                                            height: newImgHeight,
-                                            rx: radiusPixels,
-                                            ry: radiusPixels,
-                                            left: 0,
-                                            top: 0,
-                                            originX: 'left',
-                                            originY: 'top',
-                                        });
-                                        newImg.set({ clipPath });
-                                        // @ts-ignore
-                                        newImg.borderRadius = borderRadius;
-                                    }
-
-                                    // Remove old and add new
-                                    console.log('[FabricCanvas] Image loaded successfully, replacing placeholder. Objects before:', fabricCanvas.getObjects().length);
-                                    console.log('[FabricCanvas] New image dimensions:', newImg.width, 'x', newImg.height, 'at scale', newImg.scaleX, newImg.scaleY);
-                                    console.log('[FabricCanvas] New image position: left=', newImg.left, 'top=', newImg.top);
-
-                                    fabricCanvas.remove(obj);
-                                    console.log('[FabricCanvas] After remove, objects:', fabricCanvas.getObjects().length);
-
-                                    fabricCanvas.add(newImg);
-                                    console.log('[FabricCanvas] After add, objects:', fabricCanvas.getObjects().length);
-
-                                    fabricCanvas.requestRenderAll();
-                                    console.log('[FabricCanvas] requestRenderAll called');
-
-                                    // Mark this image load as complete
-                                    pendingImageLoads.current--;
-                                    console.log('[FabricCanvas] Pending loads remaining:', pendingImageLoads.current);
-                                    if (pendingImageLoads.current <= 0) {
-                                        pendingImageLoads.current = 0;
-                                        setImagesReady(true);
-                                        console.log('[FabricCanvas] All images ready!');
-                                    }
-                                }).catch(err => {
-                                    console.error('Failed to load image for canvas update:', err);
-                                    // Even on error, mark as complete so we don't hang
-                                    pendingImageLoads.current--;
-                                    if (pendingImageLoads.current <= 0) {
-                                        pendingImageLoads.current = 0;
-                                        setImagesReady(true);
-                                    }
-                                });
-                            }
+                            obj.set('text', el.value || '');
+                            fabricCanvas.requestRenderAll();
                         }
+                    } else if ((el.type === 'image' || el.type === 'sticker') && el.src) {
+                        // No-op when the object already shows el.src
+                        swapFieldImage(fabricCanvas, el);
                     }
                 });
             }
             return;
         }
+        layoutDoneRef.current = fabricCanvas;
 
         // Get current canvas dimensions for denormalization
         // Normalized values are percentages (0-1) that should be applied to current canvas size
@@ -797,7 +890,21 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                 : value * currentHeight;
         };
 
-        initialElements.forEach((el) => {
+        // Elements are created asynchronously (fonts, images), so insert each one at its saved
+        // stacking position instead of in load-completion order.
+        const addInOrder = (obj: fabric.Object, order: number) => {
+            if (initialElements[order]?.hidden) obj.set('visible', false);
+            // @ts-ignore
+            obj.__layoutOrder = order;
+            // @ts-ignore
+            const index = fabricCanvas.getObjects().findIndex(o => typeof o.__layoutOrder === 'number' && o.__layoutOrder > order);
+            if (index >= 0) fabricCanvas.insertAt(index, obj);
+            else fabricCanvas.add(obj);
+        };
+
+        initialElements.forEach((el, order) => {
+            // Layers hidden in the editor never appear on the public page or in visitors' images
+            if (readOnly && el.hidden) return;
             // Denormalize element coordinates if necessary
             const pixelX = toPixels(el.x || 0, 'width');
             const pixelY = toPixels(el.y || 0, 'height');
@@ -809,6 +916,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
 
             if (el.type === 'text' || el.type === 'number') {
                 // Load custom font if fontUrl is provided
+                pendingLayoutRef.current++;
                 const loadFont = async () => {
                     if (el.fontUrl && el.fontFamily) {
                         try {
@@ -820,7 +928,18 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                         }
                     }
 
-                    const textbox = new fabric.Textbox(el.value || '', {
+                    // Wait for the web font so text isn't drawn (and exported) in a fallback font
+                    await ensureFontLoaded(el.fontFamily || 'Roboto', el.fontWeight, el.fontStyle);
+
+                    // @ts-ignore
+                    if (fabricCanvas.destroyed) return;
+
+                    // In readOnly mode the visitor may have typed while fonts were loading
+                    const latestValue = readOnly
+                        ? (latestElementsRef.current.find(e => e.id === el.id)?.value ?? el.value)
+                        : el.value;
+
+                    const textbox = new fabric.Textbox(latestValue || '', {
                         left: pixelX,
                         top: pixelY,
                         width: pixelWidth || 200,
@@ -877,16 +996,17 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     }
                     // @ts-ignore
                     textbox.id = el.id;
-                    fabricCanvas.add(textbox);
+                    addInOrder(textbox, order);
                     fabricCanvas.requestRenderAll();
                 };
 
-                loadFont();
-            } else if ((el.type === 'image' || el.type === 'sticker') && el.src) {
-                // In readOnly mode (public page), for image fields with fieldName:
-                // Show a placeholder instead of loading from DB to avoid CORS issues
-                // User will upload their own image which replaces this placeholder
-                if (readOnly && el.fieldName) {
+                loadFont()
+                    .catch(err => console.error('Failed to create text element', err))
+                    .finally(() => { pendingLayoutRef.current--; });
+            } else if (readOnly && el.type === 'image' && el.fieldName) {
+                // readOnly (public page) image field: draw a placeholder immediately, then swap in
+                // el.src (visitor upload / URL prefill / sample) once it loads. On failure the placeholder stays.
+                {
                     // Use exact saved dimensions from the element
                     const placeholderWidth = pixelWidth || 150;
                     const placeholderHeight = pixelHeight || 150;
@@ -949,11 +1069,17 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                         placeholder.cropShape = el.cropShape;
                         // @ts-ignore
                         placeholder.borderRadius = el.borderRadius;
-                        fabricCanvas.add(placeholder);
+                        addInOrder(placeholder, order);
                     }
-                } else {
+                    if (el.src) swapFieldImage(fabricCanvas, el);
+                }
+            } else if ((el.type === 'image' || el.type === 'sticker') && el.src) {
+                {
                     // Normal loading for builder or stickers without fieldName
+                    pendingLayoutRef.current++;
                     loadImageSecurely(el.src).then(imgElement => {
+                        // @ts-ignore
+                        if (fabricCanvas.destroyed) return;
                         const img = new fabric.FabricImage(imgElement);
 
                         // Calculate scale based on saved dimensions vs original dimensions
@@ -992,71 +1118,12 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                         img.id = el.id;
 
                         // Apply clip path for shaped images
-                        if (el.cropShape && el.cropShape !== 'rectangle') {
-                            const imgWidth = img.width || 100;
-                            const imgHeight = img.height || 100;
+                        const clipPath = buildClipPath(el.cropShape, el.borderRadius, img.width || 100, img.height || 100);
+                        if (clipPath) img.set({ clipPath, originX: 'left', originY: 'top', left: pixelX, top: pixelY });
 
-                            if (el.cropShape === 'circle') {
-                                const radius = Math.min(imgWidth, imgHeight) / 2;
-                                const clipPath = new fabric.Circle({
-                                    radius: radius,
-                                    left: imgWidth / 2,
-                                    top: imgHeight / 2,
-                                    originX: 'center',
-                                    originY: 'center',
-                                });
-                                img.set({ clipPath, originX: 'left', originY: 'top' });
-                                img.set({
-                                    left: pixelX,
-                                    top: pixelY
-                                });
-                            } else if (el.cropShape === 'star') {
-                                const outerRadius = Math.min(imgWidth, imgHeight) / 2;
-                                const innerRadius = outerRadius * 0.5;
-                                const points: { x: number; y: number }[] = [];
-
-                                for (let i = 0; i < 10; i++) {
-                                    const radius = i % 2 === 0 ? outerRadius : innerRadius;
-                                    const angle = (i * Math.PI) / 5 - Math.PI / 2;
-                                    points.push({
-                                        x: radius * Math.cos(angle),
-                                        y: radius * Math.sin(angle)
-                                    });
-                                }
-
-                                const clipPath = new fabric.Polygon(points, {
-                                    left: imgWidth / 2,
-                                    top: imgHeight / 2,
-                                    originX: 'center',
-                                    originY: 'center',
-                                });
-                                img.set({ clipPath, originX: 'left', originY: 'top' });
-                                img.set({
-                                    left: pixelX,
-                                    top: pixelY
-                                });
-                            }
-                        } else if (el.borderRadius && el.borderRadius > 0) {
-                            // Apply rounded rectangle clip path
-                            const imgWidth = img.width || 100;
-                            const imgHeight = img.height || 100;
-                            const radiusPixels = Math.min(imgWidth, imgHeight) * (el.borderRadius / 100);
-
-                            const clipPath = new fabric.Rect({
-                                width: imgWidth,
-                                height: imgHeight,
-                                rx: radiusPixels,
-                                ry: radiusPixels,
-                                left: 0,
-                                top: 0,
-                                originX: 'left',
-                                originY: 'top',
-                            });
-                            img.set({ clipPath });
-                        }
-
-                        fabricCanvas.add(img);
-                    }).catch(err => console.error("Failed to load initial image element", err));
+                        addInOrder(img, order);
+                    }).catch(err => console.error("Failed to load initial image element", err))
+                        .finally(() => { pendingLayoutRef.current--; });
                 }
             }
         });
@@ -1064,7 +1131,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         fabricCanvas.renderAll();
         // Delay history save to ensure images are loaded
         setTimeout(() => saveHistory(fabricCanvas), 500);
-    }, [fabricCanvas, initialElements]);
+    }, [fabricCanvas, initialElements, baseReady]);
 
     const addText = async (
         text: string,
@@ -1147,7 +1214,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         saveHistory(fabricCanvas);
     };
 
-    const addImage = (url: string, fieldName: string) => {
+    const addImage = (url: string, fieldName: string, shape?: { cropShape?: 'rectangle' | 'circle' | 'star'; borderRadius?: number }) => {
         if (!fabricCanvas) return;
 
         loadImageSecurely(url).then((imgElement) => {
@@ -1172,6 +1239,18 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             img.elementType = 'image';
             // @ts-ignore
             img.fieldName = fieldName;
+            // Remember the crop shape so the public page shapes the visitor's photo the same way
+            if (shape?.cropShape && shape.cropShape !== 'rectangle') {
+                // @ts-ignore
+                img.cropShape = shape.cropShape;
+            } else if (shape?.borderRadius && shape.borderRadius > 0) {
+                // @ts-ignore
+                img.borderRadius = shape.borderRadius;
+            }
+            // Same clip path the loader applies on reload, so the editor matches the saved result
+            // @ts-ignore
+            const clipPath = buildClipPath(img.cropShape, img.borderRadius, img.width || 100, img.height || 100);
+            if (clipPath) img.set({ clipPath });
             // @ts-ignore - Assign unique ID
             img.id = `image-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
             fabricCanvas.add(img);
@@ -1221,13 +1300,15 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         if (!fabricCanvas) return;
         const activeObjects = fabricCanvas.getActiveObjects();
         if (activeObjects.length) {
-            activeObjects.forEach((obj) => {
-                fabricCanvas.remove(obj);
+            // One history step for the whole deletion
+            batchHistory(() => {
+                activeObjects.forEach((obj) => {
+                    fabricCanvas.remove(obj);
+                });
+                fabricCanvas.discardActiveObject();
             });
-            fabricCanvas.discardActiveObject();
             fabricCanvas.requestRenderAll();
             toast.success("Element deleted");
-            saveHistory(fabricCanvas);
         } else {
             toast("Select an element to delete", { icon: 'ℹ️' });
         }
@@ -1282,17 +1363,48 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         }
     };
 
+    // Logical (scene) size of the design: the scaled base image. Object coordinates live in this
+    // space regardless of the editor's zoom / viewport.
+    const getLogicalSize = () => {
+        const zoom = fabricCanvas?.getZoom() || 1;
+        return {
+            width: originalSize.current?.width || (fabricCanvas?.width || 800) / zoom,
+            height: originalSize.current?.height || (fabricCanvas?.height || 600) / zoom,
+        };
+    };
+
+    // Render a scene-space region at `scale` output pixels per scene pixel, independent of the
+    // current zoom/viewport, without helper objects (grid).
+    const renderLogicalRegion = (scale: number, quality: number, region?: { left: number; top: number; width: number; height: number }) => {
+        if (!fabricCanvas) return null;
+        const zoom = fabricCanvas.getZoom() || 1;
+        const vpt = fabricCanvas.viewportTransform;
+        const r = region || { left: 0, top: 0, ...getLogicalSize() };
+        return fabricCanvas.toDataURL({
+            format: 'png',
+            quality,
+            // toDataURL's left/top/width/height are viewport pixels; convert from scene space
+            multiplier: scale / zoom,
+            left: vpt[4] + r.left * zoom,
+            top: vpt[5] + r.top * zoom,
+            width: r.width * zoom,
+            height: r.height * zoom,
+            filter: (obj) => !isGridObject(obj as fabric.Object),
+        });
+    };
+
     const handleSave = (silent = false) => {
         if (!fabricCanvas) return;
         if (!silent) setIsSaving(true);
 
         try {
-            const objects = fabricCanvas.getObjects();
-            const zoom = fabricCanvas.getZoom();
+            // Skip the grid helper. Hidden layers are saved with hidden: true, so they stay in the
+            // editor (and can be shown again) but the public page leaves them out.
+            const objects = fabricCanvas.getObjects().filter(obj => !isGridObject(obj));
 
-            // Get the logical canvas dimensions (unzoomed)
-            const canvasWidth = (fabricCanvas.width || 800) / zoom;
-            const canvasHeight = (fabricCanvas.height || 600) / zoom;
+            // Normalise against the logical design size. Object coordinates are scene coordinates,
+            // so they must NOT be divided by the editor zoom.
+            const { width: canvasWidth, height: canvasHeight } = getLogicalSize();
 
             const elements: CampaignElement[] = objects.map((obj, index) => {
                 // @ts-ignore
@@ -1320,9 +1432,9 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                 // @ts-ignore
                 const gradientValue = obj.gradient || null;
 
-                // Get pixel coordinates (adjusting for zoom)
-                let x = (obj.left || 0) / zoom;
-                let y = (obj.top || 0) / zoom;
+                // Scene-space pixel coordinates (independent of zoom)
+                let x = obj.left || 0;
+                let y = obj.top || 0;
                 if (obj.originX === 'center') {
                     x = x - (obj.width ? obj.width * (obj.scaleX || 1) / 2 : 0);
                 }
@@ -1334,8 +1446,12 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                 const pixelHeight = obj.height ? obj.height * (obj.scaleY || 1) : 0;
                 const pixelFontSize = (fontSizeValue || 24) * (obj.scaleY || 1);
 
+                // Keep ids stable across saves (the viewer and layers panel look elements up by id)
+                // @ts-ignore
+                if (!obj.id) obj.id = `el-${Date.now()}-${index}`;
                 const element: any = {
-                    id: `el-${Date.now()}-${index}`,
+                    // @ts-ignore
+                    id: obj.id,
                     type: type as ElementType,
                     // Store as NORMALIZED (percentage) values
                     x: x / canvasWidth,
@@ -1344,6 +1460,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     height: pixelHeight / canvasHeight,
                     rotation: obj.angle || 0,
                     fieldName: fieldNameValue,
+                    ...(obj.visible === false ? { hidden: true } : {}),
                 };
 
                 if (type === 'text' || type === 'number') {
@@ -1378,11 +1495,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             // Only generate preview if not silent OR every 5th auto-save to save performance
             if (!silent || (historyStep % 5 === 0)) {
                 try {
-                    previewUrl = fabricCanvas.toDataURL({
-                        format: 'png',
-                        quality: 0.8,
-                        multiplier: 0.5 / zoom
-                    });
+                    previewUrl = renderLogicalRegion(0.5, 0.8) || undefined;
                 } catch (error) {
                     console.error("Preview failed:", error);
                 }
@@ -1418,8 +1531,9 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         if (!fabricCanvas || readOnly) return;
 
         const timer = setTimeout(() => {
-            const objects = fabricCanvas.getObjects();
-            const stateStr = JSON.stringify(objects.map(o => ({
+            // The current history snapshot covers every saved property (visibility, styles,
+            // field names...), not just position/scale/text
+            const stateStr = historyRef.current[historyStepRef.current] || JSON.stringify(fabricCanvas.getObjects().map(o => ({
                 left: o.left,
                 top: o.top,
                 scaleX: o.scaleX,
@@ -1439,17 +1553,10 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     const handleExport = () => {
         if (!fabricCanvas) return;
         try {
-            const zoom = fabricCanvas.getZoom();
-            // Calculate multiplier to get back to original high-res dimensions or better (2x for retina)
-            // multiplier = DesiredScale / CurrentScale
-            // Result size will be (CanvasSize * Multiplier)
-            const multiplier = zoom > 0.01 ? (2 / (baseScale.current * zoom)) : 2;
-
-            const dataUrl = fabricCanvas.toDataURL({
-                format: 'png',
-                quality: 1,
-                multiplier: multiplier // HD export, accounting for both builder scaling and responsive zoom
-            });
+            // 2x the original image resolution, regardless of the editor's zoom
+            const scale = baseScale.current > 0 ? 2 / baseScale.current : 2;
+            const dataUrl = renderLogicalRegion(scale, 1);
+            if (!dataUrl) return;
             onExport(dataUrl);
 
             // Trigger download
@@ -1470,40 +1577,15 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         getDataUrl: () => {
             if (!fabricCanvas) return null;
             try {
-                // Get the background image to determine export bounds
+                // Export only the background image area, at 2x scene resolution
                 const bgImage = fabricCanvas.backgroundImage as fabric.FabricImage | null;
-
-                if (bgImage) {
-                    // Calculate the actual bounds of the background image
-                    const left = bgImage.left || 0;
-                    const top = bgImage.top || 0;
-                    const width = (bgImage.width || 0) * (bgImage.scaleX || 1);
-                    const height = (bgImage.height || 0) * (bgImage.scaleY || 1);
-
-                    // Export only the background image area
-                    const zoom = fabricCanvas.getZoom();
-                    const multiplier = readOnly ? 2 : Math.max(1, 2 / (zoom || 1));
-
-                    return fabricCanvas.toDataURL({
-                        format: 'png',
-                        quality: 1,
-                        multiplier: multiplier,
-                        left: left,
-                        top: top,
-                        width: width,
-                        height: height
-                    });
-                } else {
-                    // Fallback: export entire canvas if no background image
-                    const zoom = fabricCanvas.getZoom();
-                    const multiplier = readOnly ? 2 : (2 / (zoom || 1));
-
-                    return fabricCanvas.toDataURL({
-                        format: 'png',
-                        quality: 1,
-                        multiplier: multiplier
-                    });
-                }
+                const region = bgImage ? {
+                    left: bgImage.left || 0,
+                    top: bgImage.top || 0,
+                    width: (bgImage.width || 0) * (bgImage.scaleX || 1),
+                    height: (bgImage.height || 0) * (bgImage.scaleY || 1),
+                } : undefined;
+                return renderLogicalRegion(2, 1, region);
             } catch (err) {
                 console.error('getDataUrl failed:', err);
                 return null;
@@ -1511,7 +1593,13 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         },
         getCanvas: () => fabricCanvas,
         save: handleSave,
-        isReady: () => imagesReady && pendingImageLoads.current === 0
+        // Ready once the base image is drawn, every initial element (incl. async text/images) exists,
+        // and no field-image swaps are in flight
+        isReady: () => baseReadyRef.current
+            && (latestElementsRef.current.length === 0 || layoutDoneRef.current === fabricCanvas)
+            && pendingLayoutRef.current === 0
+            && imagesReady
+            && pendingImageLoads.current === 0
     }));
 
     // Selection Handling
@@ -1684,6 +1772,9 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         setIsEditModalOpen(true);
         setAspect(undefined); // Reset to free crop
         setZoom(1); // Reset zoom
+        // Don't reuse a pixel crop left over from a previous edit (different image/size)
+        setCrop({ unit: '%', width: 90, height: 90, x: 5, y: 5 });
+        setCompletedCrop(null);
     };
 
     const handleImageReplace = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1692,6 +1783,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             const reader = new FileReader();
             reader.onload = (event) => {
                 setEditImageSrc(event.target?.result as string);
+                setCompletedCrop(null);
                 // Reset crop when image changes
                 setCrop({
                     unit: '%',
@@ -1788,7 +1880,10 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                 top: originalTop,
                 scaleX: originalScaleX,
                 scaleY: originalScaleY,
+                angle: selectedObject.angle || 0,
+                lockUniScaling: true,
             });
+            newImg.setControlsVisibility({ mt: false, mb: false, ml: false, mr: false });
 
             // Set custom properties
             // @ts-ignore
@@ -1803,65 +1898,18 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             newImg.id = originalId;
 
             // Apply clip path for shaped images
-            const imgWidth = newImg.width || 100;
-            const imgHeight = newImg.height || 100;
+            const clipPath = buildClipPath(cropShape, borderRadius, newImg.width || 100, newImg.height || 100);
+            if (clipPath) newImg.set({ clipPath, originX: 'left', originY: 'top' });
 
-            if (cropShape && cropShape !== 'rectangle') {
-                if (cropShape === 'circle') {
-                    const radius = Math.min(imgWidth, imgHeight) / 2;
-                    const clipPath = new fabric.Circle({
-                        radius: radius,
-                        left: imgWidth / 2,
-                        top: imgHeight / 2,
-                        originX: 'center',
-                        originY: 'center',
-                    });
-                    newImg.set({ clipPath, originX: 'left', originY: 'top' });
-                } else if (cropShape === 'star') {
-                    const outerRadius = Math.min(imgWidth, imgHeight) / 2;
-                    const innerRadius = outerRadius * 0.5;
-                    const points: { x: number; y: number }[] = [];
-
-                    for (let i = 0; i < 10; i++) {
-                        const radius = i % 2 === 0 ? outerRadius : innerRadius;
-                        const angle = (i * Math.PI) / 5 - Math.PI / 2;
-                        points.push({
-                            x: radius * Math.cos(angle),
-                            y: radius * Math.sin(angle)
-                        });
-                    }
-
-                    const clipPath = new fabric.Polygon(points, {
-                        left: imgWidth / 2,
-                        top: imgHeight / 2,
-                        originX: 'center',
-                        originY: 'center',
-                    });
-                    newImg.set({ clipPath, originX: 'left', originY: 'top' });
-                }
-            } else if (borderRadius && borderRadius > 0) {
-                const radiusPixels = Math.min(imgWidth, imgHeight) * (borderRadius / 100);
-                const clipPath = new fabric.Rect({
-                    width: imgWidth,
-                    height: imgHeight,
-                    rx: radiusPixels,
-                    ry: radiusPixels,
-                    left: 0,
-                    top: 0,
-                    originX: 'left',
-                    originY: 'top',
-                });
-                newImg.set({ clipPath });
-            }
-
-            // Remove old object and add new one
-            fabricCanvas.remove(selectedObject);
-            fabricCanvas.add(newImg);
+            // Replace the old object at the same stacking position, as one history step
+            const index = fabricCanvas.getObjects().indexOf(selectedObject);
+            batchHistory(() => {
+                fabricCanvas.remove(selectedObject);
+                if (index >= 0) fabricCanvas.insertAt(index, newImg);
+                else fabricCanvas.add(newImg);
+            });
             fabricCanvas.setActiveObject(newImg);
             fabricCanvas.renderAll();
-
-            // Save history with the permanent URL
-            saveHistory(fabricCanvas);
 
             // Update selectedObject reference
             setSelectedObject(newImg);
@@ -1949,9 +1997,13 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
             editingTextObject.set('fill', gradientFill);
         }
 
-        // Update custom properties
+        // Update custom properties. A non-custom font has no URL: clear it so the public page
+        // doesn't register the old font file under the new family name.
         // @ts-ignore
-        if (fontUrl) editingTextObject.fontUrl = fontUrl;
+        editingTextObject.fontUrl = fontUrl || undefined;
+        // @ts-ignore
+        editingTextObject.fieldName = fieldName;
+        if (editingTextObject === selectedObject) setSelectedFieldName(fieldName);
         // @ts-ignore
         if (gradient && gradient.enabled) editingTextObject.gradient = gradient;
         // @ts-ignore
@@ -2006,9 +2058,11 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
         }
     }, [fabricCanvas]);
 
-    // Mobile: Show Desktop Only message (but allow rendering in readOnly mode for public page)
-    if (isMobile && !readOnly) {
-        return (
+    // Mobile: Show Desktop Only message (but allow rendering in readOnly mode for public page).
+    // The builder stays mounted (hidden) underneath so the Fabric canvas survives crossing the
+    // 768px breakpoint; unmounting the <canvas> would leave Fabric bound to a detached element.
+    const showDesktopOnly = isMobile && !readOnly;
+    const desktopOnlyNotice = showDesktopOnly ? (
             <div className="flex flex-col items-center justify-center min-h-[400px] p-6 text-center">
                 <div className={`${theme.cardSolid} rounded-3xl border ${theme.border} p-8 max-w-sm mx-auto shadow-xl`}>
                     <div className={`w-20 h-20 mx-auto mb-6 rounded-2xl ${isDark ? 'bg-amber-500/10' : 'bg-amber-50'} flex items-center justify-center`}>
@@ -2026,8 +2080,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                     </div>
                 </div>
             </div>
-        );
-    }
+    ) : null;
 
     if (readOnly) {
         return (
@@ -2044,7 +2097,12 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
     }
 
     return (
-        <div className="flex flex-col md:flex-row gap-4 relative w-full max-w-6xl mx-auto p-2">
+        <>
+        {desktopOnlyNotice}
+        <div
+            className="flex flex-col md:flex-row gap-4 relative w-full max-w-6xl mx-auto p-2"
+            style={showDesktopOnly ? { display: 'none' } : undefined}
+        >
             {/* Mobile Bottom Toolbar - Compact utility tools */}
             <div className="md:hidden w-full flex flex-col gap-1 order-last">
                 {/* Utility Operations Row (Zoom, Save, Export) */}
@@ -2679,6 +2737,7 @@ const FabricCanvas = React.forwardRef<FabricCanvasHandle, FabricCanvasProps>(({ 
                 </div>
             )}
         </div>
+        </>
     );
 });
 

@@ -68,6 +68,9 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
         }
 
         setIsSubmitting(true);
+        // Open the WhatsApp tab now, while we still have the click; browsers block
+        // window.open() after an await. It is pointed at WhatsApp once the request is saved.
+        const whatsappTab = window.open('', '_blank');
 
         try {
             // Save request to Firestore
@@ -98,15 +101,16 @@ export default function PlanSelectionModal({ isOpen, onClose }: PlanSelectionMod
 
             const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 
-            toast.success('Request submitted! Redirecting to WhatsApp...');
-
-            // Open WhatsApp
-            setTimeout(() => {
-                window.open(whatsappUrl, '_blank');
-                handleClose();
-            }, 1000);
+            toast.success("Request submitted! We'll add your credit once the payment is verified.");
+            if (whatsappTab) {
+                whatsappTab.location.href = whatsappUrl;
+            } else {
+                window.location.href = whatsappUrl;
+            }
+            handleClose();
 
         } catch (error) {
+            whatsappTab?.close();
             console.error('Error submitting request:', error);
             toast.error('Failed to submit request. Please try again.');
         } finally {

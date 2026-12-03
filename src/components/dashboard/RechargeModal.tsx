@@ -126,7 +126,7 @@ export default function RechargeModal({
                     <div className="flex items-center gap-3">
                         <AlertCircle className="w-5 h-5 text-red-500" />
                         <div>
-                            <p className={`font-medium ${theme.text}`}>Download Limit Reached</p>
+                            <p className={`font-medium ${theme.text}`}>{currentDownloads >= downloadLimit ? 'Download Limit Reached' : 'Running Low on Downloads'}</p>
                             <p className={`text-sm ${theme.textMuted}`}>
                                 Used {currentDownloads} of {downloadLimit} downloads
                             </p>

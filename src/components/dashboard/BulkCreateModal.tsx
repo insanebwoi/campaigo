@@ -8,6 +8,9 @@ import StandardModal from '@/components/common/StandardModal';
 import toast from 'react-hot-toast';
 import dynamic from 'next/dynamic';
 import { FabricCanvasHandle } from '@/components/builder/FabricCanvas';
+import { doc, increment, updateDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { parseCsv } from '@/lib/csv';
 
 const FabricCanvas = dynamic(() => import("@/components/builder/FabricCanvas"), { ssr: false });
 
@@ -17,6 +20,8 @@ interface BulkCreateModalProps {
     campaigns: Campaign[];
     preSelectedCampaign?: Campaign | null;
 }
+
+const MAX_BULK_ROWS = 100;
 
 interface GeneratedImage {
     id: string;
@@ -75,21 +80,24 @@ export default function BulkCreateModal({ isOpen, onClose, campaigns, preSelecte
         const reader = new FileReader();
         reader.onload = (event) => {
             const text = event.target?.result as string;
-            const rows = text.split('\n').filter(row => row.trim());
+            // Proper CSV parsing: quoted fields may contain commas, quotes and newlines
+            const rows = parseCsv(text);
             if (rows.length < 2) {
                 toast.error('CSV file is empty or missing data');
                 return;
             }
 
-            const rawHeaders = rows[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
-            const data = rows.slice(1).map(row => {
-                const values = row.split(',').map(v => v.trim().replace(/^"|"$/g, ''));
-                const obj: any = {};
+            const rawHeaders = rows[0].map(h => h.trim());
+            const data = rows.slice(1).map(values => {
+                const obj: Record<string, string> = {};
                 rawHeaders.forEach((header, i) => {
-                    obj[header] = values[i];
+                    obj[header] = (values[i] ?? '').trim();
                 });
                 return obj;
             });
+            if (data.length > MAX_BULK_ROWS) {
+                toast(`Only the first ${MAX_BULK_ROWS} rows will be generated`, { icon: 'ℹ️' });
+            }
 
             setHeaders(rawHeaders);
             setCsvData(data);
@@ -109,6 +117,8 @@ export default function BulkCreateModal({ isOpen, onClose, campaigns, preSelecte
             setStep(3);
         };
         reader.readAsText(file);
+        // Allow picking the same file again after going back
+        e.target.value = '';
     };
 
     const handleProcess = async () => {
@@ -116,7 +126,7 @@ export default function BulkCreateModal({ isOpen, onClose, campaigns, preSelecte
         setIsProcessing(true);
 
         // Initialize all images as pending
-        const initialImages: GeneratedImage[] = csvData.map((row, index) => {
+        const initialImages: GeneratedImage[] = csvData.slice(0, MAX_BULK_ROWS).map((row, index) => {
             const nameField = Object.values(mapping)[0];
             const name = nameField ? row[mapping[Object.keys(mapping)[0]]] : `Image ${index + 1}`;
             return {
@@ -133,12 +143,19 @@ export default function BulkCreateModal({ isOpen, onClose, campaigns, preSelecte
         setCurrentRenderIndex(0);
     };
 
+    // Read through a ref: depending on generatedImages made the status update below
+    // re-run this effect, whose cleanup cancelled the capture — so it hung on image 1.
+    const generatedImagesRef = useRef<GeneratedImage[]>([]);
+    generatedImagesRef.current = generatedImages;
+
     // Effect to render images one by one
     useEffect(() => {
-        if (currentRenderIndex < 0 || currentRenderIndex >= generatedImages.length || !selectedCampaign) return;
+        const images = generatedImagesRef.current;
+        if (currentRenderIndex < 0 || currentRenderIndex >= images.length || !selectedCampaign) return;
 
-        const currentImage = generatedImages[currentRenderIndex];
+        const currentImage = images[currentRenderIndex];
         if (currentImage.status !== 'pending') return;
+        let cancelled = false;
 
         // Update status to generating
         setGeneratedImages(prev => prev.map((img, i) =>
@@ -162,6 +179,22 @@ export default function BulkCreateModal({ isOpen, onClose, campaigns, preSelecte
 
         // Wait for canvas to render, then capture
         const captureTimeout = setTimeout(async () => {
+            // Each bulk image counts as a creation, like a visitor download.
+            // firestore.rules refuse the increment once the limit is reached or the campaign expired.
+            try {
+                await updateDoc(doc(db, 'campaigns', selectedCampaign.id), { downloads: increment(1) });
+            } catch (err) {
+                console.error('Bulk creation not counted:', err);
+                if (cancelled) return;
+                setGeneratedImages(prev => prev.map((img, i) =>
+                    i >= currentRenderIndex && img.status !== 'done' ? { ...img, status: 'error' } : img
+                ));
+                toast.error('Download limit reached or campaign expired. Recharge to generate more.');
+                setCurrentRenderIndex(generatedImagesRef.current.length);
+                return;
+            }
+            if (cancelled) return;
+
             // Ensure fonts are loaded
             if (typeof document !== 'undefined' && 'fonts' in document) {
                 try {
@@ -211,8 +244,11 @@ export default function BulkCreateModal({ isOpen, onClose, campaigns, preSelecte
             tryCapture();
         }, 800);
 
-        return () => clearTimeout(captureTimeout);
-    }, [currentRenderIndex, generatedImages, selectedCampaign, mapping]);
+        return () => {
+            cancelled = true;
+            clearTimeout(captureTimeout);
+        };
+    }, [currentRenderIndex, selectedCampaign, mapping]);
 
     // Check if all done
     useEffect(() => {

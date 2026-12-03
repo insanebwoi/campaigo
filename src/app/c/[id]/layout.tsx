@@ -4,6 +4,13 @@ import JsonLd from "@/components/seo/JsonLd";
 import { absoluteUrl, pageMetadata, SITE_NAME, SITE_URL } from "@/lib/site";
 import { campaignOgImage, campaignPath, getCampaignForSeo, isIndexable } from "@/lib/campaignSeo";
 
+// Out-of-range timestamps would make toISOString() throw and crash the page
+const isoDate = (ms?: number) => {
+    if (typeof ms !== "number") return undefined;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+};
+
 type Props = { params: Promise<{ id: string }>; children: React.ReactNode };
 
 const describe = (name: string, description: string, fieldNames: string[]) => {
@@ -59,9 +66,9 @@ export default async function CampaignLayout({ params, children }: Props) {
                         description: describe(campaign.name, campaign.description, campaign.fieldNames),
                         inLanguage: "en",
                         isPartOf: { "@id": `${SITE_URL}/#website` },
-                        ...(campaign.createdAt && { datePublished: new Date(campaign.createdAt).toISOString() }),
-                        ...((campaign.updatedAt || campaign.createdAt) && {
-                            dateModified: new Date((campaign.updatedAt || campaign.createdAt)!).toISOString(),
+                        ...(isoDate(campaign.createdAt) && { datePublished: isoDate(campaign.createdAt) }),
+                        ...(isoDate(campaign.updatedAt || campaign.createdAt) && {
+                            dateModified: isoDate(campaign.updatedAt || campaign.createdAt),
                         }),
                         ...(image && {
                             primaryImageOfPage: { "@type": "ImageObject", url: image.url, ...(image.width && { width: image.width, height: image.height }) },

@@ -50,9 +50,9 @@ export default function UsersOverview() {
                             ) : users.map((user) => (
                                 <tr key={user.uid}>
                                     <td className="px-6 py-4 whitespace-nowrap">{user.email}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap capitalize">{user.subscription?.plan || 'Free'}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap capitalize">{(user as { plan?: string }).plan || user.subscription?.plan || 'Free'}</td>
                                     <td className="px-6 py-4 whitespace-nowrap">
-                                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${user.subscription?.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full capitalize ${user.subscription?.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
                                             }`}>
                                             {user.subscription?.status || 'Inactive'}
                                         </span>

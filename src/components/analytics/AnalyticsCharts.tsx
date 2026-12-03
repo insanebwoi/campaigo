@@ -49,7 +49,7 @@ export default function AnalyticsCharts({ campaigns }: AnalyticsChartsProps) {
             .sort((a, b) => ((b.views || 0) + (b.downloads || 0)) - ((a.views || 0) + (a.downloads || 0)))
             .slice(0, 5)
             .map(c => ({
-                name: c.name?.substring(0, 15) + (c.name && c.name.length > 15 ? '...' : '') || 'Untitled',
+                name: c.name ? (c.name.length > 15 ? `${c.name.substring(0, 15)}...` : c.name) : 'Untitled',
                 views: c.views || 0,
                 downloads: c.downloads || 0,
             }));
